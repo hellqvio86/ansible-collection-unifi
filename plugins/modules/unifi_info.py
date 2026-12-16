@@ -244,6 +244,9 @@ def run_module():
                 "port": rsyslog.get("port"),
                 "log_all_contents": rsyslog.get("log_all_contents"),
             }
+            siem_res, _siem_info = api.request("/api/system/syslog/settings")
+            if isinstance(siem_res, dict) and "senderSettings" in siem_res:
+                results["rsyslog"]["siem"] = siem_res
 
     if "port_profiles" in subset:
         res = request_or_fail(f"/proxy/network/api/s/{site}/rest/portconf", "port profiles")
@@ -341,8 +344,14 @@ def run_module():
                     "dhcpd_leasetime": n.get("dhcpd_leasetime"),
                     "dhcpd_dns_1": n.get("dhcpd_dns_1"),
                     "dhcpd_dns_2": n.get("dhcpd_dns_2"),
+                    "dhcpd_ntp_enabled": n.get("dhcpd_ntp_enabled"),
+                    "dhcpd_ntp_1": n.get("dhcpd_ntp_1"),
+                    "dhcpd_ntp_2": n.get("dhcpd_ntp_2"),
                     "dhcpd_gateway": n.get("dhcpd_gateway"),
+                    "domain_name": n.get("domain_name"),
                     "dhcpd_domain_name": n.get("dhcpd_domain_name"),
+                    "setting_preference": n.get("setting_preference"),
+                    "auto_scale_enabled": n.get("auto_scale_enabled"),
                 }
             )
 

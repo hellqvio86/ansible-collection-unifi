@@ -364,3 +364,55 @@ def test_zone_duplicate_fails():
         mock_module.fail_json.assert_called_once()
         msg = mock_module.fail_json.call_args[1]["msg"]
         assert "Ambiguous resource" in msg
+
+
+def test_zone_updates_network_assignments():
+    params = {
+        "host": "192.0.2.1",
+        "username": "admin",
+        "password": "password",
+        "site": "default",
+        "validate_certs": False,
+        "state": "present",
+        "name": "IoT Zone",
+        "type": "iot",
+        "networks": ["IoT VLAN"],
+    }
+
+    with (
+        patch(
+            "ansible_collections.hellqvio86.unifi.plugins.modules.unifi_firewall_zone.AnsibleModule"
+        ) as mock_module_class,
+        patch("ansible_collections.hellqvio86.unifi.plugins.modules.unifi_firewall_zone.UnifiAPI") as mock_api_class,
+    ):
+        mock_module = mock_module_class.return_value
+        mock_module.params = params
+        mock_module.check_mode = False
+        mock_module.fail_json.side_effect = Exception("fail_json")
+
+        mock_api = mock_api_class.return_value
+        mock_api.as_list.side_effect = lambda x: (
+            x
+            if isinstance(x, list)
+            else (x.get("data", []) if isinstance(x, dict) and isinstance(x.get("data"), list) else [])
+        )
+
+        mock_api.request.side_effect = [
+            # 1. Fetch existing zones (zone exists with no networks)
+            ([{"_id": "zone_iot", "name": "IoT Zone", "network_ids": []}], {"status": 200}),
+            # 2. Fetch networks to resolve "IoT VLAN"
+            ([{"_id": "net_iot", "name": "IoT VLAN"}], {"status": 200}),
+            # 3. PUT updated zone with network_ids
+            ([{"_id": "zone_iot", "name": "IoT Zone", "network_ids": ["net_iot"]}], {"status": 200}),
+        ]
+
+        run_module()
+
+        mock_module.exit_json.assert_called_once()
+        kwargs = mock_module.exit_json.call_args[1]
+        assert kwargs["changed"] is True
+        assert kwargs["zone"]["network_ids"] == ["net_iot"]
+        put_call = mock_api.request.call_args_list[2]
+        assert put_call[1]["method"] == "PUT"
+        assert put_call[1]["data"]["_id"] == "zone_iot"
+        assert put_call[1]["data"]["network_ids"] == ["net_iot"]

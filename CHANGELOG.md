@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.34
+
+### Improvements & New Features
+- **`unifi_firewall_zone`**: Add optional `networks` parameter (list of UniFi network names) to assign networks/VLANs to firewall zones on creation and update, automatically resolving network names to `network_ids`.
+- **`unifi_dhcp_reservation`**: Support pre-creating static DHCP reservations for clients not yet seen by the controller via `POST /proxy/network/api/s/{site}/rest/user`, and make `state=absent` idempotent when the client does not exist.
+
 ## 0.0.33
 
 ### Bug Fixes

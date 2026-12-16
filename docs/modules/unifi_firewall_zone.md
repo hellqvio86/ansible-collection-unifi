@@ -25,6 +25,7 @@ This module targets the v2 API introduced in UniFi Network 8.x.
 | `name` | str | Yes |  | Name of the firewall zone. |
 | `type` | str | No | `custom` | Type of the firewall zone. Choices: `lan`, `wan`, `guest`, `iot`, `custom`. |
 | `description` | str | No |  | Description of the firewall zone. |
+| `networks` | list | No |  | Optional list of UniFi network names to assign to this firewall zone. Omit to leave existing network assignments unchanged. |
 
 ## Examples
 

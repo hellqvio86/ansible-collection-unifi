@@ -8,10 +8,12 @@ module: unifi_dhcp_reservation
 short_description: Manage DHCP fixed IP reservations on a UniFi controller
 version_added: "0.0.6"
 description:
-    - Create, update, or delete DHCP fixed IP (static) reservations for known client devices on a UniFi controller.
-    - The client device must already be known to the controller (have connected at least once).
+    - Create, update, or delete DHCP fixed IP (static) reservations for client devices on a UniFi controller.
+    - If a client MAC is not yet known to the controller when C(state=present),
+      a client record with the static reservation is pre-created via
+      C(POST /proxy/network/api/s/{site}/rest/user).
     - Uses the C(/proxy/network/api/s/{site}/stat/alluser) endpoint to discover known clients and
-      C(/proxy/network/api/s/{site}/rest/user/{_id}) to apply changes.
+      C(/proxy/network/api/s/{site}/rest/user/{_id}) to apply updates.
 options:
     host:
         description: The host of the UniFi controller.
@@ -63,7 +65,8 @@ options:
     mac:
         description:
             - MAC address of the client device.
-            - The client must already be known to the UniFi controller.
+            - If the client is not yet known to the controller when C(state=present),
+              it will be pre-created with the reservation.
         required: true
         type: str
     name:
@@ -191,11 +194,6 @@ def run_module():
     if len(matching_clients) > 1:
         module.fail_json(msg=f"Ambiguous resource: multiple clients match MAC '{mac}'")
     client = matching_clients[0] if matching_clients else None
-    if not client:
-        module.fail_json(
-            msg=f"Client with MAC '{mac}' not found among known devices. "
-            "The device must have connected to the UniFi controller at least once."
-        )
 
     changed = False
     result_client = client
@@ -213,6 +211,47 @@ def run_module():
         network_id = network["_id"]
 
     if state == "present":
+        if not client:
+            before = {}
+            desired_payload = {"mac": mac, "use_fixedip": True}
+            if module.params["fixed_ip"]:
+                desired_payload["fixed_ip"] = module.params["fixed_ip"]
+            if network_id:
+                desired_payload["network_id"] = network_id
+            if module.params["name"]:
+                desired_payload["name"] = module.params["name"]
+
+            changed = True
+            if not module.check_mode:
+                res, info = api.request(
+                    f"/proxy/network/api/s/{site}/rest/user",
+                    method="POST",
+                    data=desired_payload,
+                )
+                if info["status"] not in [200, 201]:
+                    module.fail_json(msg="Failed to create DHCP reservation for new client", info=info)
+                res_list = api.as_list(res)
+                result_client = res_list[0] if res_list else res
+            else:
+                result_client = desired_payload
+
+            after = {
+                "mac": result_client.get("mac"),
+                "name": result_client.get("name"),
+                "fixed_ip": result_client.get("fixed_ip"),
+                "use_fixedip": result_client.get("use_fixedip"),
+                "network_id": result_client.get("network_id"),
+            }
+            module.exit_json(
+                changed=changed,
+                before=before,
+                after=after,
+                diff={"before": before, "after": after},
+                reservation=after,
+                client=result_client,
+            )
+            return
+
         before = {
             "mac": client.get("mac"),
             "name": client.get("name"),
@@ -277,6 +316,9 @@ def run_module():
         )
 
     elif state == "absent":
+        if not client:
+            module.exit_json(changed=False, before={}, after={}, diff={"before": {}, "after": {}}, client={})
+            return
         before = {
             "mac": client.get("mac"),
             "name": client.get("name"),

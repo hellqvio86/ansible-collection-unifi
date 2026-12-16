@@ -10,6 +10,7 @@ plugins/modules/unifi_nat_rule.py validate-modules:missing-gplv3-license
 plugins/modules/unifi_network.py validate-modules:missing-gplv3-license
 plugins/modules/unifi_port_forward.py validate-modules:missing-gplv3-license
 plugins/modules/unifi_port_profile.py validate-modules:missing-gplv3-license
+plugins/modules/unifi_qos_rule.py validate-modules:missing-gplv3-license
 plugins/modules/unifi_rsyslog.py validate-modules:missing-gplv3-license
 plugins/modules/unifi_ssh_key.py validate-modules:missing-gplv3-license
 plugins/modules/unifi_ssl_config.py validate-modules:missing-gplv3-license

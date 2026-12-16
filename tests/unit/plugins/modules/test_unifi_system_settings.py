@@ -558,3 +558,74 @@ def test_system_settings_ui_preferences_time_format():
         assert sent_ui["preferences"]["isAppDark"] is True
         assert sent_ui["preferences"]["timeFormat"] == "H:mm"
         assert sent_ui["preferences"]["use24HourTime"] is True
+
+
+def test_system_settings_ips_configuration():
+    params = {
+        "host": "192.0.2.1",
+        "username": "admin",
+        "password": "password",
+        "site": "default",
+        "validate_certs": False,
+        "ntp": None,
+        "mgmt": None,
+        "switch": None,
+        "ui_preferences": None,
+        "ips": {
+            "mode": "ips",
+            "enabled_networks": ["Default", "IoT"],
+            "enabled_categories": ["emerging-malware", "botcc"],
+            "advanced_filtering_preference": "manual",
+            "memory_optimized": True,
+            "honeypot_enabled": False,
+            "endpoint_scanning": False,
+            "content_filtering_blocking_page_enabled": True,
+        },
+    }
+
+    with (
+        patch(
+            "ansible_collections.hellqvio86.unifi.plugins.modules.unifi_system_settings.AnsibleModule"
+        ) as mock_module_class,
+        patch("ansible_collections.hellqvio86.unifi.plugins.modules.unifi_system_settings.UnifiAPI") as mock_api_class,
+    ):
+        mock_module = mock_module_class.return_value
+        mock_module.params = params
+        mock_module.check_mode = False
+        mock_module.fail_json.side_effect = Exception("fail_json")
+
+        mock_api = mock_api_class.return_value
+        mock_api.as_list.side_effect = lambda x: (
+            x
+            if isinstance(x, list)
+            else (x.get("data", []) if isinstance(x, dict) and isinstance(x.get("data"), list) else [])
+        )
+
+        mock_api.request.side_effect = [
+            ([{"_id": "ips1", "key": "ips", "ips_mode": "disabled", "enabled_networks": []}], {"status": 200}),
+            ([{"_id": "net1", "name": "Default"}, {"_id": "net2", "name": "IoT"}], {"status": 200}),
+            (
+                [
+                    {
+                        "_id": "ips1",
+                        "key": "ips",
+                        "ips_mode": "ips",
+                        "enabled_networks": ["net1", "net2"],
+                        "enabled_categories": ["emerging-malware", "botcc"],
+                    }
+                ],
+                {"status": 200},
+            ),
+        ]
+
+        run_module()
+
+        mock_module.exit_json.assert_called_once()
+        kwargs = mock_module.exit_json.call_args[1]
+        assert kwargs["changed"] is True
+        put_call = mock_api.request.call_args_list[2]
+        assert put_call[0][0] == "/proxy/network/api/s/default/set/setting/ips/ips1"
+        assert put_call[1]["method"] == "PUT"
+        assert put_call[1]["data"]["ips_mode"] == "ips"
+        assert put_call[1]["data"]["enabled_networks"] == ["net1", "net2"]
+        assert put_call[1]["data"]["memory_optimized"] is True

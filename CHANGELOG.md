@@ -4,6 +4,8 @@
 
 ### Improvements & New Features
 - **`unifi_system_settings`**: Add optional `ui_preferences.time_format` (`24h` | `12h`) to manage the authenticated admin's UI clock format via `PUT /proxy/network/api/self` while preserving existing `ui_settings`.
+- **`unifi_system_settings`**: Add optional `ips` configuration block (`mode`, `enabled_networks` by name, `enabled_categories`, `advanced_filtering_preference`, `memory_optimized`, `honeypot_enabled`, `endpoint_scanning`, `content_filtering_blocking_page_enabled`) via `PUT /proxy/network/api/s/{site}/set/setting/ips/{_id}`.
+- **`unifi_qos_rule`**: New module to manage UniFi v2 QoS / Application Prioritization rules via `/proxy/network/v2/api/site/{site}/qos-rules`, supporting WAN network resolution by name, application ID prioritization, scheduling, and check mode.
 
 ## 0.0.34
 

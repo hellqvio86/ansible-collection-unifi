@@ -19,7 +19,8 @@ if command -v trufflehog >/dev/null 2>&1; then
     git diff --cached | trufflehog --no-update stdin --only-verified --fail
     trufflehog --no-update git file://"$REPO_ROOT" --only-verified --fail
 elif command -v docker >/dev/null 2>&1; then
-    docker run --rm -v "$REPO_ROOT":/src:ro,z -w /src trufflesecurity/trufflehog:latest git file:///src --only-verified --fail
+    git diff --cached | docker run --rm -i trufflesecurity/trufflehog:latest stdin --only-verified --fail
+    docker run --rm -v "$REPO_ROOT":/src:ro,z -w /src trufflesecurity/trufflehog:latest git file:///src --since-commit origin/main --only-verified --fail
 else
     echo "ERROR: trufflehog or docker is required for pre-commit checks!" >&2
     exit 1

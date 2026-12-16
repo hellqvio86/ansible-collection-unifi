@@ -39,6 +39,11 @@ Uses the official UniFi REST endpoint `/proxy/network/api/s/{site}/rest/networkc
 | `dhcp_lease_time` | int | No |  | DHCP lease time in seconds (e.g., 86400). |
 | `dhcp_dns_1` | str | No |  | Primary DNS server IP for DHCP clients. |
 | `dhcp_dns_2` | str | No |  | Secondary DNS server IP for DHCP clients. |
+| `dhcp_ntp_enabled` | bool | No |  | Enable DHCP NTP server option (Option 42) for clients on this network. |
+| `dhcp_ntp_1` | str | No |  | Primary NTP server IP distributed via DHCP. |
+| `dhcp_ntp_2` | str | No |  | Secondary NTP server IP distributed via DHCP. |
+| `setting_preference` | str | No |  | Network configuration preference (`auto` or `manual`). Choices: `auto`, `manual`. |
+| `auto_scale_enabled` | bool | No |  | Enable UniFi Auto-Scale Network subnet sizing. |
 | `dhcp_gateway` | str | No |  | Gateway IP override distributed via DHCP. |
 | `dhcp_guarding` | bool | No |  | Enable DHCP Guarding to block rogue DHCP servers. |
 | `dhcp_guarding_servers` | list | No |  | List of trusted DHCP server IP addresses when DHCP guarding is enabled. |

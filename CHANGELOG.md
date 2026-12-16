@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.37
+
+### Improvements & New Features
+- **`unifi_rsyslog`**: Add optional UniFi OS 5.x SIEM / Syslog Integration support (`siem_enabled`, `include_cef_log`, `network_categories`, `unifi_os_categories`) via `GET /api/system/syslog/settings` and `PATCH /api/system` with drift detection and check mode.
+- **`unifi_network`**: Add `dhcp_ntp_enabled`, `dhcp_ntp_1`, `dhcp_ntp_2`, `setting_preference`, and `auto_scale_enabled` options; fix `domain_name` idempotency on UniFi OS 5.x by not setting the unused `dhcpd_domain_name` field.
+- **`unifi_info`**: Include live UniFi OS SIEM syslog settings (`rsyslog.siem`) and network DHCP NTP, `domain_name`, `setting_preference`, and `auto_scale_enabled` fields.
+
 ## 0.0.36
 
 ### Improvements & New Features

@@ -130,6 +130,27 @@ options:
         description: Secondary DNS server IP for DHCP clients.
         required: false
         type: str
+    dhcp_ntp_enabled:
+        description: Enable DHCP NTP server option (Option 42) for clients on this network.
+        required: false
+        type: bool
+    dhcp_ntp_1:
+        description: Primary NTP server IP distributed via DHCP.
+        required: false
+        type: str
+    dhcp_ntp_2:
+        description: Secondary NTP server IP distributed via DHCP.
+        required: false
+        type: str
+    setting_preference:
+        description: Network configuration preference (C(auto) or C(manual)).
+        choices: [ auto, manual ]
+        required: false
+        type: str
+    auto_scale_enabled:
+        description: Enable UniFi Auto-Scale Network subnet sizing.
+        required: false
+        type: bool
     dhcp_gateway:
         description: Gateway IP override distributed via DHCP.
         required: false
@@ -258,7 +279,11 @@ def _build_desired_payload(params: dict[str, Any]) -> dict[str, Any]:
 
         if params.get("domain_name") is not None:
             payload["domain_name"] = params["domain_name"]
-            payload["dhcpd_domain_name"] = params["domain_name"]
+
+        if params.get("setting_preference") is not None:
+            payload["setting_preference"] = params["setting_preference"]
+        if params.get("auto_scale_enabled") is not None:
+            payload["auto_scale_enabled"] = params["auto_scale_enabled"]
 
         # DHCP settings
         if params.get("dhcpd_enabled") is not None:
@@ -275,6 +300,16 @@ def _build_desired_payload(params: dict[str, Any]) -> dict[str, Any]:
         if params.get("dhcp_dns_2") is not None:
             payload["dhcpd_dns_2"] = params["dhcp_dns_2"]
             payload["dhcpd_dns_enabled"] = True
+        if params.get("dhcp_ntp_enabled") is not None:
+            payload["dhcpd_ntp_enabled"] = params["dhcp_ntp_enabled"]
+        if params.get("dhcp_ntp_1") is not None:
+            payload["dhcpd_ntp_1"] = params["dhcp_ntp_1"]
+            if params["dhcp_ntp_1"] and params.get("dhcp_ntp_enabled") is None:
+                payload["dhcpd_ntp_enabled"] = True
+        if params.get("dhcp_ntp_2") is not None:
+            payload["dhcpd_ntp_2"] = params["dhcp_ntp_2"]
+            if params["dhcp_ntp_2"] and params.get("dhcp_ntp_enabled") is None:
+                payload["dhcpd_ntp_enabled"] = True
         if params.get("dhcp_gateway") is not None:
             payload["dhcpd_gateway"] = params["dhcp_gateway"]
 
@@ -319,6 +354,11 @@ def run_module() -> None:
         dhcp_lease_time=dict(type="int", required=False),
         dhcp_dns_1=dict(type="str", required=False),
         dhcp_dns_2=dict(type="str", required=False),
+        dhcp_ntp_enabled=dict(type="bool", required=False),
+        dhcp_ntp_1=dict(type="str", required=False),
+        dhcp_ntp_2=dict(type="str", required=False),
+        setting_preference=dict(type="str", choices=["auto", "manual"], required=False),
+        auto_scale_enabled=dict(type="bool", required=False),
         dhcp_gateway=dict(type="str", required=False),
         dhcp_guarding=dict(type="bool", required=False),
         dhcp_guarding_servers=dict(type="list", elements="str", required=False),
@@ -344,7 +384,15 @@ def run_module() -> None:
                 module.fail_json(msg=f"'ip_subnet' is required for network purpose '{purpose}'")
             validate_cidr(module, module.params["ip_subnet"], "ip_subnet")
 
-        for ip_param in ("dhcp_start", "dhcp_stop", "dhcp_dns_1", "dhcp_dns_2", "dhcp_gateway"):
+        for ip_param in (
+            "dhcp_start",
+            "dhcp_stop",
+            "dhcp_dns_1",
+            "dhcp_dns_2",
+            "dhcp_ntp_1",
+            "dhcp_ntp_2",
+            "dhcp_gateway",
+        ):
             val = module.params.get(ip_param)
             if val:
                 validate_ip_address(module, val, ip_param)

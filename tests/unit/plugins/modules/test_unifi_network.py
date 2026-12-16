@@ -266,3 +266,76 @@ def test_invalid_vlan_range() -> None:
     with pytest.raises(AnsibleFailJson) as exc_info:
         _run_mock_module(params, api_mock)
     assert "between 1 and 4094" in str(exc_info.value)
+
+
+def test_build_desired_payload_ntp_and_manual_settings() -> None:
+    params = {
+        "name": "Default",
+        "purpose": "corporate",
+        "vlan_enabled": False,
+        "ip_subnet": "192.168.60.1/24",
+        "domain_name": "hellqvio.se",
+        "setting_preference": "manual",
+        "auto_scale_enabled": False,
+        "dhcp_ntp_1": "192.168.60.6",
+        "dhcp_ntp_2": "",
+    }
+    payload = _build_desired_payload(params)
+    assert payload["domain_name"] == "hellqvio.se"
+    assert "dhcpd_domain_name" not in payload
+    assert payload["setting_preference"] == "manual"
+    assert payload["auto_scale_enabled"] is False
+    assert payload["dhcpd_ntp_enabled"] is True
+    assert payload["dhcpd_ntp_1"] == "192.168.60.6"
+    assert payload["dhcpd_ntp_2"] == ""
+
+
+def test_idempotent_default_network_with_domain_and_ntp() -> None:
+    existing_item = {
+        "_id": "net_default",
+        "name": "Default",
+        "purpose": "corporate",
+        "vlan_enabled": False,
+        "ip_subnet": "192.168.60.1/24",
+        "enabled": True,
+        "networkgroup": "LAN",
+        "domain_name": "hellqvio.se",
+        "setting_preference": "manual",
+        "auto_scale_enabled": False,
+        "dhcpd_ntp_enabled": True,
+        "dhcpd_ntp_1": "192.168.60.6",
+    }
+    params = {
+        "name": "Default",
+        "purpose": "corporate",
+        "vlan_enabled": False,
+        "ip_subnet": "192.168.60.1/24",
+        "domain_name": "hellqvio.se",
+        "setting_preference": "manual",
+        "auto_scale_enabled": False,
+        "dhcp_ntp_1": "192.168.60.6",
+        "state": "present",
+    }
+    api_mock = MagicMock()
+    api_mock.as_list.side_effect = lambda x: (
+        x if isinstance(x, list) else (x.get("data", []) if isinstance(x, dict) else [])
+    )
+    api_mock.request.return_value = ([existing_item], {"status": 200})
+
+    res = _run_mock_module(params, api_mock)
+    assert res.get("changed") is False
+    assert api_mock.request.call_count == 1
+
+
+def test_invalid_dhcp_ntp_ip() -> None:
+    params = {
+        "name": "Default",
+        "purpose": "corporate",
+        "ip_subnet": "192.168.60.1/24",
+        "dhcp_ntp_1": "not-an-ip",
+        "state": "present",
+    }
+    api_mock = MagicMock()
+    with pytest.raises(AnsibleFailJson) as exc_info:
+        _run_mock_module(params, api_mock)
+    assert "dhcp_ntp_1" in str(exc_info.value)

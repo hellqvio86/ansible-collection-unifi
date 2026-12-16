@@ -503,3 +503,58 @@ def test_system_settings_switch_no_change():
         mock_module.exit_json.assert_called_once()
         kwargs = mock_module.exit_json.call_args[1]
         assert kwargs["changed"] is False
+
+
+def test_system_settings_ui_preferences_time_format():
+    params = {
+        "host": "192.0.2.1",
+        "username": "admin",
+        "password": "password",
+        "site": "default",
+        "validate_certs": False,
+        "ntp": None,
+        "mgmt": None,
+        "switch": None,
+        "ui_preferences": {
+            "time_format": "24h",
+        },
+    }
+
+    with (
+        patch(
+            "ansible_collections.hellqvio86.unifi.plugins.modules.unifi_system_settings.AnsibleModule"
+        ) as mock_module_class,
+        patch("ansible_collections.hellqvio86.unifi.plugins.modules.unifi_system_settings.UnifiAPI") as mock_api_class,
+    ):
+        mock_module = mock_module_class.return_value
+        mock_module.params = params
+        mock_module.check_mode = False
+        mock_module.fail_json.side_effect = Exception("fail_json")
+
+        mock_api = mock_api_class.return_value
+        mock_api.as_list.side_effect = lambda x: (
+            x
+            if isinstance(x, list)
+            else (x.get("data", []) if isinstance(x, dict) and isinstance(x.get("data"), list) else [])
+        )
+
+        mock_api.request.side_effect = [
+            ([], {"status": 200}),
+            ([{"ui_settings": {"preferredLanguage": "en", "preferences": {"isAppDark": True}}}], {"status": 200}),
+            ([], {"status": 200}),
+        ]
+
+        run_module()
+
+        mock_module.exit_json.assert_called_once()
+        kwargs = mock_module.exit_json.call_args[1]
+        assert kwargs["changed"] is True
+        assert kwargs["settings"]["ui_preferences"] == {"timeFormat": "H:mm", "use24HourTime": True}
+        put_call = mock_api.request.call_args_list[2]
+        assert put_call[0][0] == "/proxy/network/api/self"
+        assert put_call[1]["method"] == "PUT"
+        sent_ui = put_call[1]["data"]["ui_settings"]
+        assert sent_ui["preferredLanguage"] == "en"
+        assert sent_ui["preferences"]["isAppDark"] is True
+        assert sent_ui["preferences"]["timeFormat"] == "H:mm"
+        assert sent_ui["preferences"]["use24HourTime"] is True

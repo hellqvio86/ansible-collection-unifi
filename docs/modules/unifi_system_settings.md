@@ -23,6 +23,7 @@ Uses the `/proxy/network/api/s/{site}/set/setting/ntp` and `/proxy/network/api/s
 | `ntp` | dict | No |  | NTP server and timezone configuration. Maps to the `setting/ntp` endpoint. |
 | `mgmt` | dict | No |  | Management settings (LED, SSH). Maps to the `setting/mgmt` endpoint. |
 | `switch` | dict | No |  | Global switch settings (DHCP snooping, flow control, jumbo frames, STP). Maps to the `setting/global_switch` endpoint. |
+| `ui_preferences` | dict | No |  | UI preferences for the authenticated UniFi admin account. Maps to the `/proxy/network/api/self` endpoint and preserves existing UI settings. |
 
 ## Examples
 

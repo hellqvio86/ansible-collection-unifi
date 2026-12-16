@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.35
+
+### Improvements & New Features
+- **`unifi_system_settings`**: Add optional `ui_preferences.time_format` (`24h` | `12h`) to manage the authenticated admin's UI clock format via `PUT /proxy/network/api/self` while preserving existing `ui_settings`.
+
 ## 0.0.34
 
 ### Improvements & New Features

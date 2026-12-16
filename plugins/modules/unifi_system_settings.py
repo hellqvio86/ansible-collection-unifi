@@ -132,6 +132,19 @@ options:
                 description:
                     - Whether 802.1X control is enabled globally.
                 type: bool
+    ui_preferences:
+        description:
+            - UI preferences for the authenticated UniFi admin account.
+            - Maps to the C(/proxy/network/api/self) endpoint and preserves existing UI settings.
+        type: dict
+        suboptions:
+            time_format:
+                description:
+                    - Preferred clock format in the UniFi Network web UI.
+                    - C(24h) sets C(timeFormat=H:mm) and C(use24HourTime=true).
+                    - C(12h) sets C(timeFormat=h:mm a) and C(use24HourTime=false).
+                type: str
+                choices: ["24h", "12h"]
 author:
     - Olof Hellqvist (@hellqvio86)
 """
@@ -298,6 +311,12 @@ def run_module():
                 dot1x_enabled=dict(type="bool"),
             ),
         ),
+        ui_preferences=dict(
+            type="dict",
+            options=dict(
+                time_format=dict(type="str", choices=["24h", "12h"]),
+            ),
+        ),
     )
 
     module = AnsibleModule(argument_spec=module_args, supports_check_mode=True)
@@ -329,6 +348,7 @@ def run_module():
     ntp_params = module.params.get("ntp")
     mgmt_params = module.params.get("mgmt")
     switch_params = module.params.get("switch")
+    ui_prefs_params = module.params.get("ui_preferences")
 
     # Handle NTP settings
     if ntp_params is not None:
@@ -405,6 +425,38 @@ def run_module():
                 current_switch = api.as_list(res)[0] if api.as_list(res) else res
 
         result_settings["switch"] = current_switch
+
+    # Handle authenticated user UI preferences (e.g., 24h / 12h time format)
+    if ui_prefs_params is not None and ui_prefs_params.get("time_format") is not None:
+        self_res, self_info = api.request("/proxy/network/api/self")
+        if self_info["status"] != 200:
+            module.fail_json(msg="Failed to fetch authenticated user UI preferences", info=self_info)
+        self_list = api.as_list(self_res)
+        self_obj = self_list[0] if self_list else (self_res if isinstance(self_res, dict) else {})
+        current_ui = dict(self_obj.get("ui_settings") or {})
+        current_prefs = dict(current_ui.get("preferences") or {})
+
+        use_24h = ui_prefs_params["time_format"] == "24h"
+        target_fmt = "H:mm" if use_24h else "h:mm a"
+
+        if current_prefs.get("timeFormat") != target_fmt or current_prefs.get("use24HourTime") != use_24h:
+            changed = True
+            current_prefs["timeFormat"] = target_fmt
+            current_prefs["use24HourTime"] = use_24h
+            current_ui["preferences"] = current_prefs
+            if not module.check_mode:
+                put_res, put_info = api.request(
+                    "/proxy/network/api/self",
+                    method="PUT",
+                    data={"ui_settings": current_ui},
+                )
+                if put_info["status"] not in [200, 201]:
+                    module.fail_json(msg="Failed to update UI preferences", info=put_info)
+
+        result_settings["ui_preferences"] = {
+            "timeFormat": target_fmt,
+            "use24HourTime": use_24h,
+        }
 
     module.exit_json(changed=changed, settings=result_settings)
 

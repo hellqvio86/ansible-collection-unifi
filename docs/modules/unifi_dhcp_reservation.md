@@ -3,11 +3,11 @@
 Manage DHCP fixed IP reservations on a UniFi controller
 
 ## Description
-Create, update, or delete DHCP fixed IP (static) reservations for known client devices on a UniFi controller.
+Create, update, or delete DHCP fixed IP (static) reservations for client devices on a UniFi controller.
 
-The client device must already be known to the controller (have connected at least once).
+If a client MAC is not yet known to the controller when `state=present`, a client record with the static reservation is pre-created via `POST /proxy/network/api/s/{site}/rest/user`.
 
-Uses the `/proxy/network/api/s/{site}/stat/alluser` endpoint to discover known clients and `/proxy/network/api/s/{site}/rest/user/{_id}` to apply changes.
+Uses the `/proxy/network/api/s/{site}/stat/alluser` endpoint to discover known clients and `/proxy/network/api/s/{site}/rest/user/{_id}` to apply updates.
 
 ## Parameters
 
@@ -23,7 +23,7 @@ Uses the `/proxy/network/api/s/{site}/stat/alluser` endpoint to discover known c
 | `unifi_session_cookie` | str | No |  | Pre-authenticated session cookie string. |
 | `unifi_csrf_token` | str | No |  | Pre-authenticated CSRF token. |
 | `state` | str | No | `present` | Whether the DHCP reservation should be present or absent. `present` ensures the client has a fixed IP reservation. `absent` removes the fixed IP reservation from the client. Choices: `present`, `absent`. |
-| `mac` | str | Yes |  | MAC address of the client device. The client must already be known to the UniFi controller. |
+| `mac` | str | Yes |  | MAC address of the client device. If the client is not yet known to the controller when `state=present`, it will be pre-created with the reservation. |
 | `name` | str | No |  | Friendly name to assign to the client device. If not provided, the existing name is kept. |
 | `fixed_ip` | str | No |  | Static IP address to assign to the client. Required when `state=present`. |
 | `network_name` | str | No |  | Name of the network (LAN) for the fixed IP reservation. If not provided, the existing network assignment is kept. |

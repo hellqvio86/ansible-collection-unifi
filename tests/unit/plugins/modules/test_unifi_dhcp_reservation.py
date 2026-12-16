@@ -253,7 +253,7 @@ def test_dhcp_reservation_absent_noop():
         assert kwargs["changed"] is False
 
 
-def test_dhcp_reservation_client_not_found():
+def test_dhcp_reservation_precreates_unknown_client():
     params = {
         "host": "192.0.2.1",
         "username": "admin",
@@ -288,16 +288,73 @@ def test_dhcp_reservation_client_not_found():
         mock_api.request.side_effect = [
             # 1. Fetch all clients (empty)
             ([], {"status": 200}),
+            # 2. Fetch networks
+            ([{"_id": "net_default", "name": "Default"}], {"status": 200}),
+            # 3. POST new client with static DHCP reservation
+            (
+                [
+                    {
+                        "_id": "user_new",
+                        "mac": "aa:bb:cc:dd:ee:ff",
+                        "name": "Unknown Device",
+                        "fixed_ip": "198.51.100.99",
+                        "use_fixedip": True,
+                        "network_id": "net_default",
+                    }
+                ],
+                {"status": 200},
+            ),
         ]
 
-        import pytest
+        run_module()
 
-        with pytest.raises(Exception, match="fail_json"):
-            run_module()
+        mock_module.exit_json.assert_called_once()
+        kwargs = mock_module.exit_json.call_args[1]
+        assert kwargs["changed"] is True
+        assert kwargs["reservation"]["fixed_ip"] == "198.51.100.99"
+        assert kwargs["reservation"]["network_id"] == "net_default"
+        post_call = mock_api.request.call_args_list[2]
+        assert post_call[0][0] == "/proxy/network/api/s/default/rest/user"
+        assert post_call[1]["method"] == "POST"
 
-        mock_module.fail_json.assert_called_once()
-        args = mock_module.fail_json.call_args[1]
-        assert "not found" in args["msg"].lower()
+
+def test_dhcp_reservation_absent_unknown_client_idempotent():
+    params = {
+        "host": "192.0.2.1",
+        "username": "admin",
+        "password": "password",
+        "site": "default",
+        "validate_certs": False,
+        "state": "absent",
+        "mac": "aa:bb:cc:dd:ee:ff",
+        "name": None,
+        "fixed_ip": None,
+        "network_name": None,
+    }
+
+    with (
+        patch(
+            "ansible_collections.hellqvio86.unifi.plugins.modules.unifi_dhcp_reservation.AnsibleModule"
+        ) as mock_module_class,
+        patch("ansible_collections.hellqvio86.unifi.plugins.modules.unifi_dhcp_reservation.UnifiAPI") as mock_api_class,
+    ):
+        mock_module = mock_module_class.return_value
+        mock_module.params = params
+        mock_module.check_mode = False
+        mock_module.fail_json.side_effect = Exception("fail_json")
+
+        mock_api = mock_api_class.return_value
+        mock_api.as_list.side_effect = lambda x: (
+            x
+            if isinstance(x, list)
+            else (x.get("data", []) if isinstance(x, dict) and isinstance(x.get("data"), list) else [])
+        )
+        mock_api.request.side_effect = [([], {"status": 200})]
+
+        run_module()
+
+        mock_module.exit_json.assert_called_once()
+        assert mock_module.exit_json.call_args[1]["changed"] is False
 
 
 def test_dhcp_reservation_check_mode():

@@ -71,6 +71,13 @@ options:
     description:
         description: Description of the firewall zone.
         type: str
+    networks:
+        description:
+            - Optional list of UniFi network names to assign to this firewall zone.
+            - Omit to leave existing network assignments unchanged.
+        type: list
+        elements: str
+        required: false
 author:
     - Olof Hellqvist (@hellqvio86)
 """
@@ -98,7 +105,7 @@ from ansible_collections.hellqvio86.unifi.plugins.module_utils.unifi_api import 
 )
 
 
-def _build_desired_payload(name: str, zone_type=None, description=None) -> dict:
+def _build_desired_payload(name: str, zone_type=None, description=None, network_ids=None) -> dict:
     """Build the desired firewall zone payload.
 
     Note: The UniFi firewall zone API v2 only accepts 'name' and 'network_ids'.
@@ -107,7 +114,7 @@ def _build_desired_payload(name: str, zone_type=None, description=None) -> dict:
     """
     return {
         "name": name,
-        "network_ids": [],
+        "network_ids": list(network_ids) if network_ids is not None else [],
     }
 
 
@@ -127,6 +134,7 @@ def run_module():
         id=dict(type="str", required=False),
         type=dict(type="str", choices=["lan", "wan", "guest", "iot", "custom"], default="custom"),
         description=dict(type="str"),
+        networks=dict(type="list", elements="str", required=False),
     )
 
     module = AnsibleModule(argument_spec=module_args, supports_check_mode=True)
@@ -156,11 +164,32 @@ def run_module():
         module, zones, "firewall zone", name=module.params["name"], resource_id=module.params.get("id")
     )
 
+    # Resolve optional network names to UniFi network IDs
+    desired_network_ids = None
+    if module.params.get("networks") is not None:
+        net_res, net_info = api.request(f"/proxy/network/api/s/{site}/rest/networkconf")
+        if net_res is None:
+            module.fail_json(msg="Failed to fetch networks for zone assignment", info=net_info)
+        net_list = api.as_list(net_res)
+        net_by_name = {n.get("name"): n.get("_id") for n in net_list if n.get("name") and n.get("_id")}
+        desired_network_ids = []
+        missing_nets = []
+        for net_name in module.params["networks"]:
+            if net_name in net_by_name:
+                desired_network_ids.append(net_by_name[net_name])
+            else:
+                missing_nets.append(net_name)
+        if missing_nets:
+            module.fail_json(
+                msg=f"Networks not found on controller for firewall zone '{module.params['name']}': {missing_nets}"
+            )
+
     # Build payload
     desired_payload = _build_desired_payload(
         module.params["name"],
         zone_type=module.params.get("type"),
         description=module.params.get("description"),
+        network_ids=desired_network_ids,
     )
 
     changed = False
@@ -180,15 +209,20 @@ def run_module():
             else:
                 result_zone = desired_payload
         else:
-            # The zone already exists with this name. UniFi firewall zones only expose 'name'
-            # and 'network_ids' in the v2 API, and network membership is managed on networks/VLANs.
-            # If the zone is matched by ID and renamed, perform an in-place PUT update.
-            if existing.get("name") != module.params["name"]:
+            existing_network_ids = existing.get("network_ids", [])
+            name_changed = existing.get("name") != module.params["name"]
+            networks_changed = (
+                desired_network_ids is not None
+                and set(existing_network_ids) != set(desired_network_ids)
+            )
+            if name_changed or networks_changed:
                 changed = True
+                target_network_ids = desired_network_ids if desired_network_ids is not None else existing_network_ids
                 if not module.check_mode:
                     update_payload = {
+                        "_id": existing["_id"],
                         "name": module.params["name"],
-                        "network_ids": existing.get("network_ids", []),
+                        "network_ids": target_network_ids,
                     }
                     res, info = api.request(
                         f"/proxy/network/v2/api/site/{site}/firewall/zone/{existing['_id']}",
@@ -200,7 +234,7 @@ def run_module():
                     if not result_zone or info["status"] not in [200, 201]:
                         module.fail_json(msg="Failed to update firewall zone", info=info)
                 else:
-                    result_zone = {**existing, "name": module.params["name"]}
+                    result_zone = {**existing, "name": module.params["name"], "network_ids": target_network_ids}
             else:
                 changed = False
 

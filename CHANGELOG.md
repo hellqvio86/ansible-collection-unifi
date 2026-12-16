@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.36
+
+### Improvements & New Features
+- **`unifi_system_settings`**: Add SafeOps and Radio AI configuration blocks (`device_supervision`, `test_and_commit`, `radio_ai`) via `/proxy/network/api/s/{site}/set/setting/{key}` with drift detection and check mode.
+
 ## 0.0.35
 
 ### Improvements & New Features

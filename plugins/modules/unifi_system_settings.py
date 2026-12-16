@@ -189,6 +189,61 @@ options:
                 description:
                     - Enable blocking page for filtered content.
                 type: bool
+    device_supervision:
+        description:
+            - SafeOps Device Supervision settings (heartbeat monitoring and auto power-cycle recovery).
+            - Maps to the C(setting/device_supervision) endpoint.
+        type: dict
+        suboptions:
+            global_supervision_enabled:
+                description: Enable global device supervision.
+                type: bool
+            heartbeat_interval_seconds:
+                description: Heartbeat check interval in seconds.
+                type: int
+            silence_threshold_seconds:
+                description: Silence threshold in seconds before recovery triggers.
+                type: int
+            power_off_duration_seconds:
+                description: Power-off duration in seconds during recovery.
+                type: int
+    test_and_commit:
+        description:
+            - SafeOps Test and Commit settings (automatic rollback safety for risky changes).
+            - Maps to the C(setting/test_and_commit) endpoint.
+        type: dict
+        suboptions:
+            enabled:
+                description: Enable Test and Commit protection.
+                type: bool
+            mode:
+                description: Test and Commit mode (e.g. C(auto) or C(manual)).
+                type: str
+            pages:
+                description: Per-page Test and Commit overrides (e.g. C(internet), C(network_settings), C(vpn)).
+                type: dict
+            device_vlan_testing:
+                description: Enable device VLAN connectivity testing before committing.
+                type: bool
+    radio_ai:
+        description:
+            - Channel Optimization (Radio AI) settings.
+            - Maps to the C(setting/radio_ai) endpoint.
+        type: dict
+        suboptions:
+            enabled:
+                description: Enable nightly/scheduled Radio AI channel optimization.
+                type: bool
+            auto_enabled:
+                description: Enable automatic Radio AI trigger.
+                type: bool
+            cron_expr:
+                description: Cron schedule expression for Radio AI optimization (e.g. C(0 3 * * *)).
+                type: str
+            setting_preference:
+                description: Setting preference mode (C(auto) or C(manual)).
+                type: str
+                choices: ["auto", "manual"]
 author:
     - Olof Hellqvist (@hellqvio86)
 """
@@ -374,6 +429,33 @@ def run_module():
                 content_filtering_blocking_page_enabled=dict(type="bool"),
             ),
         ),
+        device_supervision=dict(
+            type="dict",
+            options=dict(
+                global_supervision_enabled=dict(type="bool"),
+                heartbeat_interval_seconds=dict(type="int"),
+                silence_threshold_seconds=dict(type="int"),
+                power_off_duration_seconds=dict(type="int"),
+            ),
+        ),
+        test_and_commit=dict(
+            type="dict",
+            options=dict(
+                enabled=dict(type="bool"),
+                mode=dict(type="str"),
+                pages=dict(type="dict"),
+                device_vlan_testing=dict(type="bool"),
+            ),
+        ),
+        radio_ai=dict(
+            type="dict",
+            options=dict(
+                enabled=dict(type="bool"),
+                auto_enabled=dict(type="bool"),
+                cron_expr=dict(type="str"),
+                setting_preference=dict(type="str", choices=["auto", "manual"]),
+            ),
+        ),
     )
 
     module = AnsibleModule(argument_spec=module_args, supports_check_mode=True)
@@ -407,6 +489,9 @@ def run_module():
     switch_params = module.params.get("switch")
     ui_prefs_params = module.params.get("ui_preferences")
     ips_params = module.params.get("ips")
+    device_supervision_params = module.params.get("device_supervision")
+    test_and_commit_params = module.params.get("test_and_commit")
+    radio_ai_params = module.params.get("radio_ai")
 
     # Handle NTP settings
     if ntp_params is not None:
@@ -585,6 +670,39 @@ def run_module():
                 current_ips = api.as_list(put_res)[0] if api.as_list(put_res) else put_res
 
         result_settings["ips"] = current_ips
+
+    # Handle SafeOps device_supervision, test_and_commit, and radio_ai settings
+    for setting_key, params_dict in (
+        ("device_supervision", device_supervision_params),
+        ("test_and_commit", test_and_commit_params),
+        ("radio_ai", radio_ai_params),
+    ):
+        if params_dict is None:
+            continue
+        matches = [s for s in settings if isinstance(s, dict) and s.get("key") == setting_key]
+        if len(matches) > 1:
+            module.fail_json(msg=f"Ambiguous resource: multiple {setting_key} settings found on controller")
+        current_obj = matches[0] if matches else {}
+        desired_obj = {"key": setting_key}
+        for field_name, field_val in params_dict.items():
+            if field_val is not None:
+                desired_obj[field_name] = field_val
+        if not current_obj or _check_changed(current_obj, desired_obj):
+            changed = True
+            if not module.check_mode:
+                payload = {**current_obj, **desired_obj} if setting_key == "radio_ai" and current_obj else desired_obj
+                post_res, post_info = api.request(
+                    f"/proxy/network/api/s/{site}/set/setting/{setting_key}",
+                    method="POST",
+                    data=payload,
+                )
+                if not post_res or post_info["status"] not in [200, 201]:
+                    module.fail_json(msg=f"Failed to update {setting_key} settings", info=post_info)
+                res_list = api.as_list(post_res)
+                current_obj = res_list[0] if res_list else post_res
+            else:
+                current_obj = {**current_obj, **desired_obj}
+        result_settings[setting_key] = current_obj
 
     module.exit_json(changed=changed, settings=result_settings)
 

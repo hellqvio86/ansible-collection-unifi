@@ -629,3 +629,71 @@ def test_system_settings_ips_configuration():
         assert put_call[1]["data"]["ips_mode"] == "ips"
         assert put_call[1]["data"]["enabled_networks"] == ["net1", "net2"]
         assert put_call[1]["data"]["memory_optimized"] is True
+
+
+def test_system_settings_safeops_and_radio_ai():
+    params = {
+        "host": "192.0.2.1",
+        "username": "admin",
+        "password": "password",
+        "site": "default",
+        "validate_certs": False,
+        "ntp": None,
+        "mgmt": None,
+        "switch": None,
+        "ui_preferences": None,
+        "ips": None,
+        "device_supervision": {
+            "global_supervision_enabled": True,
+            "heartbeat_interval_seconds": 60,
+            "silence_threshold_seconds": 900,
+            "power_off_duration_seconds": 120,
+        },
+        "test_and_commit": {
+            "enabled": True,
+            "mode": "auto",
+            "pages": {"internet": False, "network_settings": False, "vpn": False},
+            "device_vlan_testing": True,
+        },
+        "radio_ai": {
+            "enabled": True,
+            "auto_enabled": False,
+            "cron_expr": "0 3 * * *",
+            "setting_preference": "auto",
+        },
+    }
+
+    with (
+        patch(
+            "ansible_collections.hellqvio86.unifi.plugins.modules.unifi_system_settings.AnsibleModule"
+        ) as mock_module_class,
+        patch("ansible_collections.hellqvio86.unifi.plugins.modules.unifi_system_settings.UnifiAPI") as mock_api_class,
+    ):
+        mock_module = mock_module_class.return_value
+        mock_module.params = params
+        mock_module.check_mode = False
+        mock_module.fail_json.side_effect = Exception("fail_json")
+
+        mock_api = mock_api_class.return_value
+        mock_api.as_list.side_effect = lambda x: (
+            x
+            if isinstance(x, list)
+            else (x.get("data", []) if isinstance(x, dict) and isinstance(x.get("data"), list) else [])
+        )
+
+        mock_api.request.side_effect = [
+            ([{"_id": "rai1", "key": "radio_ai", "enabled": False, "cron_expr": "0 3 * * *"}], {"status": 200}),
+            ([{"key": "device_supervision", "global_supervision_enabled": True}], {"status": 200}),
+            ([{"key": "test_and_commit", "enabled": True, "mode": "auto"}], {"status": 200}),
+            ([{"_id": "rai1", "key": "radio_ai", "enabled": True}], {"status": 200}),
+        ]
+
+        run_module()
+
+        mock_module.exit_json.assert_called_once()
+        kwargs = mock_module.exit_json.call_args[1]
+        assert kwargs["changed"] is True
+        assert mock_api.request.call_args_list[1][0][0] == "/proxy/network/api/s/default/set/setting/device_supervision"
+        assert mock_api.request.call_args_list[2][0][0] == "/proxy/network/api/s/default/set/setting/test_and_commit"
+        assert mock_api.request.call_args_list[3][0][0] == "/proxy/network/api/s/default/set/setting/radio_ai"
+        assert mock_api.request.call_args_list[3][1]["data"]["_id"] == "rai1"

@@ -25,6 +25,9 @@ Uses the `/proxy/network/api/s/{site}/set/setting/ntp` and `/proxy/network/api/s
 | `switch` | dict | No |  | Global switch settings (DHCP snooping, flow control, jumbo frames, STP). Maps to the `setting/global_switch` endpoint. |
 | `ui_preferences` | dict | No |  | UI preferences for the authenticated UniFi admin account. Maps to the `/proxy/network/api/self` endpoint and preserves existing UI settings. |
 | `ips` | dict | No |  | Intrusion Detection / Prevention System (IDS/IPS) configuration. Maps to the `setting/ips` endpoint. |
+| `device_supervision` | dict | No |  | SafeOps Device Supervision settings (heartbeat monitoring and auto power-cycle recovery). Maps to the `setting/device_supervision` endpoint. |
+| `test_and_commit` | dict | No |  | SafeOps Test and Commit settings (automatic rollback safety for risky changes). Maps to the `setting/test_and_commit` endpoint. |
+| `radio_ai` | dict | No |  | Channel Optimization (Radio AI) settings. Maps to the `setting/radio_ai` endpoint. |
 
 ## Examples
 

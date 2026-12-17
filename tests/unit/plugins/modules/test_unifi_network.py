@@ -268,7 +268,6 @@ def test_invalid_vlan_range() -> None:
     assert "between 1 and 4094" in str(exc_info.value)
 
 
-<<<<<<< HEAD
 def test_build_desired_payload_ntp_and_manual_settings() -> None:
     params = {
         "name": "Default",

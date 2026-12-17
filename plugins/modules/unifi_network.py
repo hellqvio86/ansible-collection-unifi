@@ -199,6 +199,22 @@ options:
         description: Automatically assign the IPv6 PD Prefix ID.
         required: false
         type: bool
+    ipv6_pd_start:
+        description: Start interface ID for IPv6 PD range (e.g., C(::2)).
+        required: false
+        type: str
+    ipv6_pd_stop:
+        description: End interface ID for IPv6 PD range (e.g., C(::7d1)).
+        required: false
+        type: str
+    dhcpdv6_start:
+        description: Start interface ID for DHCPv6 range (e.g., C(::2)).
+        required: false
+        type: str
+    dhcpdv6_stop:
+        description: End interface ID for DHCPv6 range (e.g., C(::7d1)).
+        required: false
+        type: str
     ipv6_client_address_assignment:
         description: IPv6 client address assignment mechanism.
         choices: [ slaac, dhcpv6 ]
@@ -403,6 +419,10 @@ def _build_desired_payload(params: dict[str, Any]) -> dict[str, Any]:
         "ipv6_pd_interface",
         "ipv6_pd_prefixid",
         "ipv6_pd_auto_prefixid_enabled",
+        "ipv6_pd_start",
+        "ipv6_pd_stop",
+        "dhcpdv6_start",
+        "dhcpdv6_stop",
         "ipv6_client_address_assignment",
         "ipv6_ra_enabled",
         "ipv6_ra_priority",
@@ -464,6 +484,10 @@ def run_module() -> None:
         ipv6_pd_interface=dict(type="str", required=False),
         ipv6_pd_prefixid=dict(type="str", required=False),
         ipv6_pd_auto_prefixid_enabled=dict(type="bool", required=False),
+        ipv6_pd_start=dict(type="str", required=False),
+        ipv6_pd_stop=dict(type="str", required=False),
+        dhcpdv6_start=dict(type="str", required=False),
+        dhcpdv6_stop=dict(type="str", required=False),
         ipv6_client_address_assignment=dict(type="str", choices=["slaac", "dhcpv6"], required=False),
         ipv6_ra_enabled=dict(type="bool", required=False),
         ipv6_ra_priority=dict(type="str", choices=["high", "medium", "low"], required=False),

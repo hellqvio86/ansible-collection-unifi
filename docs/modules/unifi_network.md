@@ -55,6 +55,10 @@ Uses the official UniFi REST endpoint `/proxy/network/api/s/{site}/rest/networkc
 | `ipv6_pd_interface` | str | No |  | WAN interface used for IPv6 Prefix Delegation (e.g., `wan`). |
 | `ipv6_pd_prefixid` | str | No |  | Hexadecimal Prefix ID assigned from the delegated prefix (e.g., `0`, `3`, `6`). |
 | `ipv6_pd_auto_prefixid_enabled` | bool | No |  | Automatically assign the IPv6 PD Prefix ID. |
+| `ipv6_pd_start` | str | No |  | Start interface ID for IPv6 PD range (e.g., `::2`). |
+| `ipv6_pd_stop` | str | No |  | End interface ID for IPv6 PD range (e.g., `::7d1`). |
+| `dhcpdv6_start` | str | No |  | Start interface ID for DHCPv6 range (e.g., `::2`). |
+| `dhcpdv6_stop` | str | No |  | End interface ID for DHCPv6 range (e.g., `::7d1`). |
 | `ipv6_client_address_assignment` | str | No |  | IPv6 client address assignment mechanism. Choices: `slaac`, `dhcpv6`. |
 | `ipv6_ra_enabled` | bool | No |  | Enable IPv6 Router Advertisements (RA) on this network. |
 | `ipv6_ra_priority` | str | No |  | IPv6 Router Advertisement priority. Choices: `high`, `medium`, `low`. |

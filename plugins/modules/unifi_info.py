@@ -352,6 +352,22 @@ def run_module():
                     "dhcpd_domain_name": n.get("dhcpd_domain_name"),
                     "setting_preference": n.get("setting_preference"),
                     "auto_scale_enabled": n.get("auto_scale_enabled"),
+                    "ipv6_interface_type": n.get("ipv6_interface_type"),
+                    "ipv6_setting_preference": n.get("ipv6_setting_preference"),
+                    "ipv6_pd_interface": n.get("ipv6_pd_interface"),
+                    "ipv6_pd_prefixid": n.get("ipv6_pd_prefixid"),
+                    "ipv6_pd_auto_prefixid_enabled": n.get("ipv6_pd_auto_prefixid_enabled"),
+                    "ipv6_client_address_assignment": n.get("ipv6_client_address_assignment"),
+                    "ipv6_ra_enabled": n.get("ipv6_ra_enabled"),
+                    "ipv6_ra_priority": n.get("ipv6_ra_priority"),
+                    "ipv6_ra_preferred_lifetime": n.get("ipv6_ra_preferred_lifetime"),
+                    "dhcpdv6_dns_auto": n.get("dhcpdv6_dns_auto"),
+                    "dhcpdv6_dns_1": n.get("dhcpdv6_dns_1"),
+                    "dhcpdv6_dns_2": n.get("dhcpdv6_dns_2"),
+                    "wan_type_v6": n.get("wan_type_v6"),
+                    "ipv6_wan_delegation_type": n.get("ipv6_wan_delegation_type"),
+                    "wan_dhcpv6_pd_size_auto": n.get("wan_dhcpv6_pd_size_auto"),
+                    "wan_dhcpv6_pd_size": n.get("wan_dhcpv6_pd_size"),
                 }
             )
 

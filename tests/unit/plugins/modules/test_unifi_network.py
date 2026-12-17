@@ -268,6 +268,7 @@ def test_invalid_vlan_range() -> None:
     assert "between 1 and 4094" in str(exc_info.value)
 
 
+<<<<<<< HEAD
 def test_build_desired_payload_ntp_and_manual_settings() -> None:
     params = {
         "name": "Default",
@@ -339,3 +340,163 @@ def test_invalid_dhcp_ntp_ip() -> None:
     with pytest.raises(AnsibleFailJson) as exc_info:
         _run_mock_module(params, api_mock)
     assert "dhcp_ntp_1" in str(exc_info.value)
+
+
+def test_create_network_with_ipv6_pd() -> None:
+    params = {
+        "name": "Default",
+        "purpose": "corporate",
+        "ip_subnet": "192.168.60.1/24",
+        "ipv6_interface_type": "pd",
+        "ipv6_setting_preference": "manual",
+        "ipv6_pd_interface": "wan",
+        "ipv6_pd_prefixid": "0",
+        "ipv6_pd_auto_prefixid_enabled": False,
+        "ipv6_client_address_assignment": "slaac",
+        "ipv6_ra_enabled": True,
+        "ipv6_ra_priority": "high",
+        "dhcpdv6_dns_auto": False,
+        "dhcpdv6_dns_1": "fd00:60::44",
+        "state": "present",
+    }
+    api_mock = MagicMock()
+    api_mock.as_list.side_effect = lambda x: (
+        x if isinstance(x, list) else (x.get("data", []) if isinstance(x, dict) else [])
+    )
+    api_mock.request.side_effect = [
+        ([], {"status": 200}),  # GET
+        ([{"_id": "net_def", **params}], {"status": 200}),  # POST
+    ]
+
+    res = _run_mock_module(params, api_mock)
+    assert res.get("changed") is True
+    post_call = api_mock.request.call_args_list[1]
+    assert post_call[1]["method"] == "POST"
+    sent = post_call[1]["data"]
+    assert sent["ipv6_interface_type"] == "pd"
+    assert sent["ipv6_pd_prefixid"] == "0"
+    assert sent["ipv6_pd_auto_prefixid_enabled"] is False
+    assert sent["ipv6_client_address_assignment"] == "slaac"
+    assert sent["ipv6_ra_enabled"] is True
+    assert sent["dhcpdv6_dns_auto"] is False
+    assert sent["dhcpdv6_dns_1"] == "fd00:60::44"
+
+
+def test_ipv6_network_idempotency() -> None:
+    existing_item = {
+        "_id": "net_def",
+        "name": "Default",
+        "purpose": "corporate",
+        "enabled": True,
+        "networkgroup": "LAN",
+        "ip_subnet": "192.168.60.1/24",
+        "ipv6_interface_type": "pd",
+        "ipv6_pd_interface": "wan",
+        "ipv6_pd_prefixid": "0",
+        "ipv6_pd_auto_prefixid_enabled": False,
+        "ipv6_client_address_assignment": "slaac",
+        "ipv6_ra_enabled": True,
+        "ipv6_ra_priority": "high",
+        "dhcpdv6_dns_auto": False,
+    }
+    params = {
+        "name": "Default",
+        "purpose": "corporate",
+        "ip_subnet": "192.168.60.1/24",
+        "ipv6_interface_type": "pd",
+        "ipv6_pd_interface": "wan",
+        "ipv6_pd_prefixid": "0",
+        "ipv6_pd_auto_prefixid_enabled": False,
+        "ipv6_client_address_assignment": "slaac",
+        "ipv6_ra_enabled": True,
+        "ipv6_ra_priority": "high",
+        "dhcpdv6_dns_auto": False,
+        "state": "present",
+    }
+    api_mock = MagicMock()
+    api_mock.as_list.return_value = [existing_item]
+    api_mock.request.return_value = ([existing_item], {"status": 200})
+
+    res = _run_mock_module(params, api_mock)
+    assert res.get("changed") is False
+    assert api_mock.request.call_count == 1
+
+
+def test_ipv6_network_check_mode() -> None:
+    existing_item = {
+        "_id": "net_def",
+        "name": "Default",
+        "purpose": "corporate",
+        "enabled": True,
+        "networkgroup": "LAN",
+        "ip_subnet": "192.168.60.1/24",
+        "ipv6_interface_type": "none",
+    }
+    params = {
+        "name": "Default",
+        "purpose": "corporate",
+        "ip_subnet": "192.168.60.1/24",
+        "ipv6_interface_type": "pd",
+        "ipv6_pd_prefixid": "0",
+        "state": "present",
+    }
+    api_mock = MagicMock()
+    api_mock.as_list.return_value = [existing_item]
+    api_mock.request.return_value = ([existing_item], {"status": 200})
+
+    res = _run_mock_module(params, api_mock, check_mode=True)
+    assert res.get("changed") is True
+    assert api_mock.request.call_count == 1
+    assert res["network"]["ipv6_interface_type"] == "pd"
+
+
+def test_invalid_ipv6_dns_rejected() -> None:
+    params = {
+        "name": "Default",
+        "purpose": "corporate",
+        "ip_subnet": "192.168.60.1/24",
+        "dhcpdv6_dns_auto": False,
+        "dhcpdv6_dns_1": "192.168.60.44",
+        "state": "present",
+    }
+    api_mock = MagicMock()
+    with pytest.raises(AnsibleFailJson) as exc_info:
+        _run_mock_module(params, api_mock)
+    assert "Invalid IPv6 address" in str(exc_info.value)
+
+
+def test_wan_ipv6_pd_update() -> None:
+    existing_wan = {
+        "_id": "net_wan1",
+        "name": "Internet 1",
+        "purpose": "wan",
+        "enabled": True,
+        "networkgroup": "WAN",
+        "wan_type_v6": "dhcpv6",
+        "ipv6_wan_delegation_type": "pd",
+        "wan_dhcpv6_pd_size_auto": True,
+    }
+    params = {
+        "name": "Internet 1",
+        "purpose": "wan",
+        "networkgroup": "WAN",
+        "wan_type_v6": "dhcpv6",
+        "ipv6_wan_delegation_type": "pd",
+        "wan_dhcpv6_pd_size_auto": False,
+        "wan_dhcpv6_pd_size": 56,
+        "state": "present",
+    }
+    api_mock = MagicMock()
+    api_mock.as_list.side_effect = lambda x: (
+        x if isinstance(x, list) else (x.get("data", []) if isinstance(x, dict) else [])
+    )
+    api_mock.request.side_effect = [
+        ([existing_wan], {"status": 200}),
+        ([dict(existing_wan, wan_dhcpv6_pd_size_auto=False, wan_dhcpv6_pd_size=56)], {"status": 200}),
+    ]
+
+    res = _run_mock_module(params, api_mock)
+    assert res.get("changed") is True
+    put_call = api_mock.request.call_args_list[1]
+    assert put_call[1]["method"] == "PUT"
+    assert put_call[1]["data"]["wan_dhcpv6_pd_size"] == 56

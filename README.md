@@ -74,7 +74,7 @@ Or declare it in your `requirements.yml`:
 ```yaml
 collections:
   - name: hellqvio86.unifi
-    version: 0.0.37
+    version: 0.0.38
 ```
 
 ## Authentication Precedence

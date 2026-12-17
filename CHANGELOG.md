@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.38
+
+### Features
+- **`unifi_network`**: Add optional IPv6 LAN (Prefix Delegation, RA, SLAAC/DHCPv6, RDNSS/DNS) and WAN (DHCPv6-PD, prefix size) parameters with IPv6 DNS validation.
+- **`unifi_info`**: Export IPv6 network configuration fields under the `networks` gather subset.
+
 ## 0.0.37
 
 ### Improvements & New Features

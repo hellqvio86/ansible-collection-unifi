@@ -177,6 +177,92 @@ options:
         choices: [ LAN, WAN ]
         default: LAN
         type: str
+    ipv6_interface_type:
+        description: IPv6 interface configuration mode for LAN networks.
+        choices: [ none, pd, static ]
+        required: false
+        type: str
+    ipv6_setting_preference:
+        description: IPv6 setting preference mode.
+        choices: [ auto, manual ]
+        required: false
+        type: str
+    ipv6_pd_interface:
+        description: WAN interface used for IPv6 Prefix Delegation (e.g., C(wan)).
+        required: false
+        type: str
+    ipv6_pd_prefixid:
+        description: Hexadecimal Prefix ID assigned from the delegated prefix (e.g., C(0), C(3), C(6)).
+        required: false
+        type: str
+    ipv6_pd_auto_prefixid_enabled:
+        description: Automatically assign the IPv6 PD Prefix ID.
+        required: false
+        type: bool
+    ipv6_pd_start:
+        description: Start interface ID for IPv6 PD range (e.g., C(::2)).
+        required: false
+        type: str
+    ipv6_pd_stop:
+        description: End interface ID for IPv6 PD range (e.g., C(::7d1)).
+        required: false
+        type: str
+    dhcpdv6_start:
+        description: Start interface ID for DHCPv6 range (e.g., C(::2)).
+        required: false
+        type: str
+    dhcpdv6_stop:
+        description: End interface ID for DHCPv6 range (e.g., C(::7d1)).
+        required: false
+        type: str
+    ipv6_client_address_assignment:
+        description: IPv6 client address assignment mechanism.
+        choices: [ slaac, dhcpv6 ]
+        required: false
+        type: str
+    ipv6_ra_enabled:
+        description: Enable IPv6 Router Advertisements (RA) on this network.
+        required: false
+        type: bool
+    ipv6_ra_priority:
+        description: IPv6 Router Advertisement priority.
+        choices: [ high, medium, low ]
+        required: false
+        type: str
+    ipv6_ra_preferred_lifetime:
+        description: IPv6 Router Advertisement preferred lifetime in seconds.
+        required: false
+        type: int
+    dhcpdv6_dns_auto:
+        description: Automatically assign IPv6 DNS servers via RDNSS/DHCPv6.
+        required: false
+        type: bool
+    dhcpdv6_dns_1:
+        description: Primary IPv6 DNS server address when C(dhcpdv6_dns_auto=false).
+        required: false
+        type: str
+    dhcpdv6_dns_2:
+        description: Secondary IPv6 DNS server address when C(dhcpdv6_dns_auto=false).
+        required: false
+        type: str
+    wan_type_v6:
+        description: IPv6 WAN connection type (for C(purpose=wan) networks).
+        choices: [ disabled, dhcpv6, static ]
+        required: false
+        type: str
+    ipv6_wan_delegation_type:
+        description: IPv6 WAN prefix delegation type (for C(purpose=wan) networks).
+        choices: [ none, pd ]
+        required: false
+        type: str
+    wan_dhcpv6_pd_size_auto:
+        description: Automatically negotiate the DHCPv6-PD prefix size on WAN.
+        required: false
+        type: bool
+    wan_dhcpv6_pd_size:
+        description: Explicit DHCPv6-PD prefix length requested on WAN (e.g., C(56)).
+        required: false
+        type: int
 author:
     - Olof Hellqvist (@hellqvio86)
 """
@@ -231,6 +317,7 @@ network:
         dhcpd_enabled: true
 """
 
+import ipaddress
 from typing import Any
 
 from ansible.module_utils.basic import AnsibleModule
@@ -325,6 +412,33 @@ def _build_desired_payload(params: dict[str, Any]) -> dict[str, Any]:
     if params.get("multicast_dns") is not None:
         payload["mdns_enabled"] = params["multicast_dns"]
 
+    # IPv6 LAN & WAN settings
+    ipv6_fields = (
+        "ipv6_interface_type",
+        "ipv6_setting_preference",
+        "ipv6_pd_interface",
+        "ipv6_pd_prefixid",
+        "ipv6_pd_auto_prefixid_enabled",
+        "ipv6_pd_start",
+        "ipv6_pd_stop",
+        "dhcpdv6_start",
+        "dhcpdv6_stop",
+        "ipv6_client_address_assignment",
+        "ipv6_ra_enabled",
+        "ipv6_ra_priority",
+        "ipv6_ra_preferred_lifetime",
+        "dhcpdv6_dns_auto",
+        "dhcpdv6_dns_1",
+        "dhcpdv6_dns_2",
+        "wan_type_v6",
+        "ipv6_wan_delegation_type",
+        "wan_dhcpv6_pd_size_auto",
+        "wan_dhcpv6_pd_size",
+    )
+    for field in ipv6_fields:
+        if params.get(field) is not None:
+            payload[field] = params[field]
+
     return payload
 
 
@@ -365,6 +479,26 @@ def run_module() -> None:
         igmp_snooping=dict(type="bool", required=False),
         multicast_dns=dict(type="bool", required=False),
         networkgroup=dict(type="str", choices=["LAN", "WAN"], default="LAN"),
+        ipv6_interface_type=dict(type="str", choices=["none", "pd", "static"], required=False),
+        ipv6_setting_preference=dict(type="str", choices=["auto", "manual"], required=False),
+        ipv6_pd_interface=dict(type="str", required=False),
+        ipv6_pd_prefixid=dict(type="str", required=False),
+        ipv6_pd_auto_prefixid_enabled=dict(type="bool", required=False),
+        ipv6_pd_start=dict(type="str", required=False),
+        ipv6_pd_stop=dict(type="str", required=False),
+        dhcpdv6_start=dict(type="str", required=False),
+        dhcpdv6_stop=dict(type="str", required=False),
+        ipv6_client_address_assignment=dict(type="str", choices=["slaac", "dhcpv6"], required=False),
+        ipv6_ra_enabled=dict(type="bool", required=False),
+        ipv6_ra_priority=dict(type="str", choices=["high", "medium", "low"], required=False),
+        ipv6_ra_preferred_lifetime=dict(type="int", required=False),
+        dhcpdv6_dns_auto=dict(type="bool", required=False),
+        dhcpdv6_dns_1=dict(type="str", required=False),
+        dhcpdv6_dns_2=dict(type="str", required=False),
+        wan_type_v6=dict(type="str", choices=["disabled", "dhcpv6", "static"], required=False),
+        ipv6_wan_delegation_type=dict(type="str", choices=["none", "pd"], required=False),
+        wan_dhcpv6_pd_size_auto=dict(type="bool", required=False),
+        wan_dhcpv6_pd_size=dict(type="int", required=False),
     )
 
     module = AnsibleModule(argument_spec=module_args, supports_check_mode=True)
@@ -400,6 +534,16 @@ def run_module() -> None:
         if module.params.get("dhcp_guarding_servers"):
             for srv in module.params["dhcp_guarding_servers"]:
                 validate_ip_address(module, srv, "dhcp_guarding_servers")
+
+        for ipv6_param in ("dhcpdv6_dns_1", "dhcpdv6_dns_2"):
+            val = module.params.get(ipv6_param)
+            if val:
+                try:
+                    addr = ipaddress.ip_address(val)
+                except ValueError:
+                    module.fail_json(msg=f"Invalid IPv6 address for '{ipv6_param}': {val!r}")
+                if addr.version != 6:
+                    module.fail_json(msg=f"Invalid IPv6 address for '{ipv6_param}': {val!r} (expected IPv6)")
 
     api = UnifiAPI(
         module,

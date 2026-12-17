@@ -50,6 +50,26 @@ Uses the official UniFi REST endpoint `/proxy/network/api/s/{site}/rest/networkc
 | `igmp_snooping` | bool | No |  | Enable IGMP snooping on switches for this network. |
 | `multicast_dns` | bool | No |  | Enable Multicast DNS (mDNS) reflector for this network. |
 | `networkgroup` | str | No | `LAN` | Network group assignment. Choices: `LAN`, `WAN`. |
+| `ipv6_interface_type` | str | No |  | IPv6 interface configuration mode for LAN networks. Choices: `none`, `pd`, `static`. |
+| `ipv6_setting_preference` | str | No |  | IPv6 setting preference mode. Choices: `auto`, `manual`. |
+| `ipv6_pd_interface` | str | No |  | WAN interface used for IPv6 Prefix Delegation (e.g., `wan`). |
+| `ipv6_pd_prefixid` | str | No |  | Hexadecimal Prefix ID assigned from the delegated prefix (e.g., `0`, `3`, `6`). |
+| `ipv6_pd_auto_prefixid_enabled` | bool | No |  | Automatically assign the IPv6 PD Prefix ID. |
+| `ipv6_pd_start` | str | No |  | Start interface ID for IPv6 PD range (e.g., `::2`). |
+| `ipv6_pd_stop` | str | No |  | End interface ID for IPv6 PD range (e.g., `::7d1`). |
+| `dhcpdv6_start` | str | No |  | Start interface ID for DHCPv6 range (e.g., `::2`). |
+| `dhcpdv6_stop` | str | No |  | End interface ID for DHCPv6 range (e.g., `::7d1`). |
+| `ipv6_client_address_assignment` | str | No |  | IPv6 client address assignment mechanism. Choices: `slaac`, `dhcpv6`. |
+| `ipv6_ra_enabled` | bool | No |  | Enable IPv6 Router Advertisements (RA) on this network. |
+| `ipv6_ra_priority` | str | No |  | IPv6 Router Advertisement priority. Choices: `high`, `medium`, `low`. |
+| `ipv6_ra_preferred_lifetime` | int | No |  | IPv6 Router Advertisement preferred lifetime in seconds. |
+| `dhcpdv6_dns_auto` | bool | No |  | Automatically assign IPv6 DNS servers via RDNSS/DHCPv6. |
+| `dhcpdv6_dns_1` | str | No |  | Primary IPv6 DNS server address when `dhcpdv6_dns_auto=false`. |
+| `dhcpdv6_dns_2` | str | No |  | Secondary IPv6 DNS server address when `dhcpdv6_dns_auto=false`. |
+| `wan_type_v6` | str | No |  | IPv6 WAN connection type (for `purpose=wan` networks). Choices: `disabled`, `dhcpv6`, `static`. |
+| `ipv6_wan_delegation_type` | str | No |  | IPv6 WAN prefix delegation type (for `purpose=wan` networks). Choices: `none`, `pd`. |
+| `wan_dhcpv6_pd_size_auto` | bool | No |  | Automatically negotiate the DHCPv6-PD prefix size on WAN. |
+| `wan_dhcpv6_pd_size` | int | No |  | Explicit DHCPv6-PD prefix length requested on WAN (e.g., `56`). |
 
 ## Examples
 

@@ -88,6 +88,15 @@ The collection supports three authentication methods, evaluated in order of prec
 3. **Username & Password (`username` + `password` / `UNIFI_USERNAME`, `UNIFI_PASSWORD`)**  
    Authenticates via `/api/auth/login` and automatically manages session cookies and CSRF tokens across the task lifecycle.
 
+### Controller Prerequisites (Fresh / Bootstrapped Gateway)
+
+Before running playbooks against a newly provisioned or factory-reset UniFi OS gateway:
+
+- **Local-Only Super Admin Account (No MFA)**: When authenticating with `username`/`password` (or `unifi_login`), create a dedicated **Local Access Only** Super Admin account on UniFi OS with **MFA/2FA disabled** — UI.com cloud accounts with MFA enabled cannot authenticate non-interactively via `/api/auth/login`. On UniFi OS 3.x+ / Network 8.x+, you can alternatively generate a UniFi OS **API Key** (`api_key` / `UNIFI_API_KEY`).
+- **Initial TLS Trust**: Fresh gateways ship with a self-signed certificate; either pass `validate_certs: false` during initial bootstrap or deploy a trusted certificate first (`unifi_user_certificate` / `unifi_ssl_config`).
+- **UniFi OS SSH (Optional)**: Only required if using `unifi_ssl_config` to push TLS certificates over SSH/SFTP. All other modules are pure HTTP API.
+- **Device Adoption Order**: Adopt switches and access points before applying `unifi_switch_profile_assignment` or per-device overrides.
+
 ### Recommended Pattern: `module_defaults`
 
 Define authentication once at the play level to keep your tasks clean:

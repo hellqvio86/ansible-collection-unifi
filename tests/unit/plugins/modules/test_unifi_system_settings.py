@@ -697,3 +697,67 @@ def test_system_settings_safeops_and_radio_ai():
         assert mock_api.request.call_args_list[2][0][0] == "/proxy/network/api/s/default/set/setting/test_and_commit"
         assert mock_api.request.call_args_list[3][0][0] == "/proxy/network/api/s/default/set/setting/radio_ai"
         assert mock_api.request.call_args_list[3][1]["data"]["_id"] == "rai1"
+
+
+def test_system_settings_ips_suppression_update_and_idempotency():
+    alert_entry = {
+        "id": 2003068,
+        "category": "emerging-scan",
+        "type": "all",
+        "signature": "ET SCAN Potential SSH Scan OUTBOUND",
+    }
+    params = {
+        "host": "192.0.2.1",
+        "username": "admin",
+        "password": "password",
+        "site": "default",
+        "validate_certs": False,
+        "ips_suppression": {
+            "alerts": [alert_entry],
+            "whitelist": [],
+        },
+    }
+
+    with (
+        patch(
+            "ansible_collections.hellqvio86.unifi.plugins.modules.unifi_system_settings.AnsibleModule"
+        ) as mock_module_class,
+        patch("ansible_collections.hellqvio86.unifi.plugins.modules.unifi_system_settings.UnifiAPI") as mock_api_class,
+    ):
+        mock_module = mock_module_class.return_value
+        mock_module.params = params
+        mock_module.check_mode = False
+        mock_module.fail_json.side_effect = Exception("fail_json")
+
+        mock_api = mock_api_class.return_value
+        mock_api.as_list.side_effect = lambda x: (
+            x
+            if isinstance(x, list)
+            else (x.get("data", []) if isinstance(x, dict) and isinstance(x.get("data"), list) else [])
+        )
+
+        # First run: empty alerts -> updates via PUT
+        mock_api.request.side_effect = [
+            ([{"_id": "supp1", "key": "ips_suppression", "alerts": [], "whitelist": []}], {"status": 200}),
+            ([{"_id": "supp1", "key": "ips_suppression", "alerts": [alert_entry], "whitelist": []}], {"status": 200}),
+        ]
+
+        run_module()
+
+        assert mock_api.request.call_count == 2
+        assert mock_api.request.call_args_list[1][0][0] == "/proxy/network/api/s/default/set/setting/ips_suppression"
+        assert mock_api.request.call_args_list[1][1]["method"] == "PUT"
+        assert mock_api.request.call_args_list[1][1]["data"] == {"alerts": [alert_entry], "whitelist": []}
+        assert mock_module.exit_json.call_args[1]["changed"] is True
+
+        # Second run: already matches -> no PUT, changed=False
+        mock_module.exit_json.reset_mock()
+        mock_api.request.reset_mock()
+        mock_api.request.side_effect = [
+            ([{"_id": "supp1", "key": "ips_suppression", "alerts": [alert_entry], "whitelist": []}], {"status": 200}),
+        ]
+
+        run_module()
+
+        assert mock_api.request.call_count == 1
+        assert mock_module.exit_json.call_args[1]["changed"] is False

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.39
+
+### Features
+- **`unifi_network`**: Add optional `ipv6_aliases` parameter (list of IPv6 CIDR strings, e.g. `fd00:60::1/64`) with validation so UniFi gateways can assign stable ULA addresses on VLAN interfaces alongside DHCPv6-PD for cross-VLAN ULA routing.
+
 ## 0.0.38
 
 ### Features

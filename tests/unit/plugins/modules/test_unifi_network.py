@@ -449,6 +449,60 @@ def test_ipv6_network_check_mode() -> None:
     assert res["network"]["ipv6_interface_type"] == "pd"
 
 
+def test_ipv6_aliases_create_and_idempotency() -> None:
+    params = {
+        "name": "Default",
+        "purpose": "corporate",
+        "ip_subnet": "192.168.60.1/24",
+        "ipv6_interface_type": "pd",
+        "ipv6_aliases": ["fd00:60::1/64"],
+        "state": "present",
+    }
+    api_mock = MagicMock()
+    api_mock.as_list.side_effect = lambda x: (
+        x if isinstance(x, list) else (x.get("data", []) if isinstance(x, dict) else [])
+    )
+    api_mock.request.side_effect = [
+        ([], {"status": 200}),
+        ([{"_id": "net_def", **params}], {"status": 200}),
+    ]
+    res = _run_mock_module(params, api_mock)
+    assert res.get("changed") is True
+    assert api_mock.request.call_args_list[1][1]["data"]["ipv6_aliases"] == ["fd00:60::1/64"]
+
+    existing_item = {
+        "_id": "net_def",
+        "name": "Default",
+        "purpose": "corporate",
+        "enabled": True,
+        "networkgroup": "LAN",
+        "ip_subnet": "192.168.60.1/24",
+        "ipv6_interface_type": "pd",
+        "ipv6_aliases": ["fd00:60::1/64"],
+    }
+    api_mock_idem = MagicMock()
+    api_mock_idem.as_list.return_value = [existing_item]
+    api_mock_idem.request.return_value = ([existing_item], {"status": 200})
+    res_idem = _run_mock_module(params, api_mock_idem)
+    assert res_idem.get("changed") is False
+    assert api_mock_idem.request.call_count == 1
+
+
+def test_ipv6_aliases_invalid_rejected() -> None:
+    for bad in (["192.168.60.1/24"], ["fd00:60::1"], ["not-an-ip/64"]):
+        params = {
+            "name": "Default",
+            "purpose": "corporate",
+            "ip_subnet": "192.168.60.1/24",
+            "ipv6_aliases": bad,
+            "state": "present",
+        }
+        api_mock = MagicMock()
+        with pytest.raises(AnsibleFailJson) as exc_info:
+            _run_mock_module(params, api_mock)
+        assert "ipv6_aliases" in str(exc_info.value)
+
+
 def test_invalid_ipv6_dns_rejected() -> None:
     params = {
         "name": "Default",

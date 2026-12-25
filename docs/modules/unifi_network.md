@@ -66,6 +66,7 @@ Uses the official UniFi REST endpoint `/proxy/network/api/s/{site}/rest/networkc
 | `dhcpdv6_dns_auto` | bool | No |  | Automatically assign IPv6 DNS servers via RDNSS/DHCPv6. |
 | `dhcpdv6_dns_1` | str | No |  | Primary IPv6 DNS server address when `dhcpdv6_dns_auto=false`. |
 | `dhcpdv6_dns_2` | str | No |  | Secondary IPv6 DNS server address when `dhcpdv6_dns_auto=false`. |
+| `ipv6_aliases` | list | No |  | Additional IPv6 interface addresses in CIDR notation (e.g., `fd00:60::1/64`) assigned to this network interface for stable ULA routing across VLANs alongside DHCPv6-PD. |
 | `wan_type_v6` | str | No |  | IPv6 WAN connection type (for `purpose=wan` networks). Choices: `disabled`, `dhcpv6`, `static`. |
 | `ipv6_wan_delegation_type` | str | No |  | IPv6 WAN prefix delegation type (for `purpose=wan` networks). Choices: `none`, `pd`. |
 | `wan_dhcpv6_pd_size_auto` | bool | No |  | Automatically negotiate the DHCPv6-PD prefix size on WAN. |

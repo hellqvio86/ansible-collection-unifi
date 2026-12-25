@@ -245,6 +245,14 @@ options:
         description: Secondary IPv6 DNS server address when C(dhcpdv6_dns_auto=false).
         required: false
         type: str
+    ipv6_aliases:
+        description: >-
+          Additional IPv6 interface addresses in CIDR notation (e.g., C(fd00:60::1/64))
+          assigned to this network interface for stable ULA routing across VLANs
+          alongside DHCPv6-PD.
+        elements: str
+        required: false
+        type: list
     wan_type_v6:
         description: IPv6 WAN connection type (for C(purpose=wan) networks).
         choices: [ disabled, dhcpv6, static ]
@@ -430,6 +438,7 @@ def _build_desired_payload(params: dict[str, Any]) -> dict[str, Any]:
         "dhcpdv6_dns_auto",
         "dhcpdv6_dns_1",
         "dhcpdv6_dns_2",
+        "ipv6_aliases",
         "wan_type_v6",
         "ipv6_wan_delegation_type",
         "wan_dhcpv6_pd_size_auto",
@@ -495,6 +504,7 @@ def run_module() -> None:
         dhcpdv6_dns_auto=dict(type="bool", required=False),
         dhcpdv6_dns_1=dict(type="str", required=False),
         dhcpdv6_dns_2=dict(type="str", required=False),
+        ipv6_aliases=dict(type="list", elements="str", required=False),
         wan_type_v6=dict(type="str", choices=["disabled", "dhcpv6", "static"], required=False),
         ipv6_wan_delegation_type=dict(type="str", choices=["none", "pd"], required=False),
         wan_dhcpv6_pd_size_auto=dict(type="bool", required=False),
@@ -544,6 +554,19 @@ def run_module() -> None:
                     module.fail_json(msg=f"Invalid IPv6 address for '{ipv6_param}': {val!r}")
                 if addr.version != 6:
                     module.fail_json(msg=f"Invalid IPv6 address for '{ipv6_param}': {val!r} (expected IPv6)")
+
+        if module.params.get("ipv6_aliases"):
+            for alias in module.params["ipv6_aliases"]:
+                if not isinstance(alias, str) or "/" not in alias:
+                    module.fail_json(
+                        msg=f"Invalid IPv6 CIDR for 'ipv6_aliases': {alias!r} (expected IPv6 address/prefix)"
+                    )
+                try:
+                    iface = ipaddress.ip_interface(alias)
+                except ValueError:
+                    module.fail_json(msg=f"Invalid IPv6 CIDR for 'ipv6_aliases': {alias!r}")
+                if iface.version != 6:
+                    module.fail_json(msg=f"Invalid IPv6 CIDR for 'ipv6_aliases': {alias!r} (expected IPv6)")
 
     api = UnifiAPI(
         module,

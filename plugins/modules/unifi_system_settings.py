@@ -189,6 +189,43 @@ options:
                 description:
                     - Enable blocking page for filtered content.
                 type: bool
+    ips_suppression:
+        description:
+            - Intrusion Detection / Prevention System (IDS/IPS) signature suppression rules.
+            - Maps to the C(setting/ips_suppression) endpoint.
+        type: dict
+        suboptions:
+            alerts:
+                description:
+                    - List of suppressed threat signature entries.
+                type: list
+                elements: dict
+                suboptions:
+                    id:
+                        description: Numeric Suricata signature ID (stored as C(id) in the UniFi API).
+                        type: int
+                        required: true
+                    category:
+                        description: UniFi IPS signature category (e.g. C(emerging-scan)).
+                        type: str
+                        required: true
+                    type:
+                        description: Suppression scope (C(all) or C(track)).
+                        type: str
+                        choices: ["all", "track"]
+                        default: "all"
+                    signature:
+                        description: Optional signature description string.
+                        type: str
+                    tracking:
+                        description: Optional tracking filter list when C(type=track).
+                        type: list
+                        elements: dict
+            whitelist:
+                description:
+                    - Optional list of IPS whitelist entries.
+                type: list
+                elements: dict
     device_supervision:
         description:
             - SafeOps Device Supervision settings (heartbeat monitoring and auto power-cycle recovery).
@@ -429,6 +466,23 @@ def run_module():
                 content_filtering_blocking_page_enabled=dict(type="bool"),
             ),
         ),
+        ips_suppression=dict(
+            type="dict",
+            options=dict(
+                alerts=dict(
+                    type="list",
+                    elements="dict",
+                    options=dict(
+                        id=dict(type="int", required=True),
+                        category=dict(type="str", required=True),
+                        type=dict(type="str", choices=["all", "track"], default="all"),
+                        signature=dict(type="str"),
+                        tracking=dict(type="list", elements="dict"),
+                    ),
+                ),
+                whitelist=dict(type="list", elements="dict"),
+            ),
+        ),
         device_supervision=dict(
             type="dict",
             options=dict(
@@ -489,6 +543,7 @@ def run_module():
     switch_params = module.params.get("switch")
     ui_prefs_params = module.params.get("ui_preferences")
     ips_params = module.params.get("ips")
+    ips_suppression_params = module.params.get("ips_suppression")
     device_supervision_params = module.params.get("device_supervision")
     test_and_commit_params = module.params.get("test_and_commit")
     radio_ai_params = module.params.get("radio_ai")
@@ -670,6 +725,69 @@ def run_module():
                 current_ips = api.as_list(put_res)[0] if api.as_list(put_res) else put_res
 
         result_settings["ips"] = current_ips
+
+    # Handle IPS signature suppression settings
+    if ips_suppression_params is not None:
+        supp_matches = [s for s in settings if isinstance(s, dict) and s.get("key") == "ips_suppression"]
+        if len(supp_matches) > 1:
+            module.fail_json(msg="Ambiguous resource: multiple ips_suppression settings found on controller")
+        current_supp = supp_matches[0] if supp_matches else {}
+        desired_supp = {
+            "alerts": list(current_supp.get("alerts") or []),
+            "whitelist": list(current_supp.get("whitelist") or []),
+        }
+        supp_drift = False
+
+        if ips_suppression_params.get("alerts") is not None:
+            normalized_alerts = []
+            for entry in ips_suppression_params["alerts"]:
+                clean_entry = {
+                    "id": int(entry["id"]),
+                    "category": entry["category"],
+                    "type": entry.get("type") or "all",
+                }
+                if entry.get("signature") is not None:
+                    clean_entry["signature"] = entry["signature"]
+                if entry.get("tracking") is not None:
+                    clean_entry["tracking"] = list(entry["tracking"])
+                normalized_alerts.append(clean_entry)
+            desired_supp["alerts"] = normalized_alerts
+            current_alerts_norm = []
+            for entry in current_supp.get("alerts") or []:
+                if not isinstance(entry, dict):
+                    continue
+                cur_clean = {
+                    "id": int(entry["id"]) if entry.get("id") is not None else None,
+                    "category": entry.get("category"),
+                    "type": entry.get("type") or "all",
+                }
+                if entry.get("signature") is not None:
+                    cur_clean["signature"] = entry["signature"]
+                if entry.get("tracking") is not None:
+                    cur_clean["tracking"] = list(entry["tracking"])
+                current_alerts_norm.append(cur_clean)
+            if current_alerts_norm != normalized_alerts:
+                supp_drift = True
+
+        if ips_suppression_params.get("whitelist") is not None:
+            desired_whitelist = list(ips_suppression_params["whitelist"])
+            desired_supp["whitelist"] = desired_whitelist
+            if list(current_supp.get("whitelist") or []) != desired_whitelist:
+                supp_drift = True
+
+        if supp_drift:
+            changed = True
+            if not module.check_mode:
+                put_res, put_info = api.request(
+                    f"/proxy/network/api/s/{site}/set/setting/ips_suppression",
+                    method="PUT",
+                    data=desired_supp,
+                )
+                if not put_res or put_info["status"] not in [200, 201]:
+                    module.fail_json(msg="Failed to update IPS suppression settings", info=put_info)
+                current_supp = api.as_list(put_res)[0] if api.as_list(put_res) else put_res
+
+        result_settings["ips_suppression"] = current_supp
 
     # Handle SafeOps device_supervision, test_and_commit, and radio_ai settings
     for setting_key, params_dict in (

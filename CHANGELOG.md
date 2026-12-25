@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.40
+
+### Features
+- **`unifi_system_settings`**: Add optional `ips_suppression` parameter (`alerts` with `id`, `category`, `type`, optional `signature`/`tracking`, and `whitelist`) via `PUT /proxy/network/api/s/{site}/set/setting/ips_suppression` with drift detection and check mode.
+
 ## 0.0.39
 
 ### Features

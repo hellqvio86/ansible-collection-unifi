@@ -173,9 +173,13 @@ options:
         required: false
         type: bool
     networkgroup:
-        description: Network group assignment.
+        description:
+            - Network group assignment.
+            - Defaults to C(LAN) for non-C(vlan-only) networks.
+            - Omitted by default when C(purpose=vlan-only) because UniFi controllers do not store
+              C(networkgroup) on VLAN-only networks.
         choices: [ LAN, WAN ]
-        default: LAN
+        required: false
         type: str
     ipv6_interface_type:
         description: IPv6 interface configuration mode for LAN networks.
@@ -345,21 +349,24 @@ def _build_desired_payload(params: dict[str, Any]) -> dict[str, Any]:
     purpose = params["purpose"]
     name = params["name"]
     enabled = params.get("enabled", True)
-    networkgroup = params.get("networkgroup", "LAN")
+    networkgroup = params.get("networkgroup")
+    if networkgroup is None and purpose != "vlan-only":
+        networkgroup = "LAN"
 
     payload: dict[str, Any] = {
         "name": name,
         "purpose": purpose,
         "enabled": enabled,
-        "networkgroup": networkgroup,
     }
+    if networkgroup is not None:
+        payload["networkgroup"] = networkgroup
 
     # VLAN settings
     vlan = params.get("vlan")
     vlan_enabled = params.get("vlan_enabled")
 
     if vlan is not None:
-        payload["vlan"] = str(vlan) if purpose != "vlan-only" else str(vlan)
+        payload["vlan"] = int(vlan) if purpose == "vlan-only" else str(vlan)
         if vlan_enabled is not None:
             payload["vlan_enabled"] = vlan_enabled
         else:
@@ -487,7 +494,7 @@ def run_module() -> None:
         dhcp_guarding_servers=dict(type="list", elements="str", required=False),
         igmp_snooping=dict(type="bool", required=False),
         multicast_dns=dict(type="bool", required=False),
-        networkgroup=dict(type="str", choices=["LAN", "WAN"], default="LAN"),
+        networkgroup=dict(type="str", choices=["LAN", "WAN"], required=False),
         ipv6_interface_type=dict(type="str", choices=["none", "pd", "static"], required=False),
         ipv6_setting_preference=dict(type="str", choices=["auto", "manual"], required=False),
         ipv6_pd_interface=dict(type="str", required=False),
@@ -595,6 +602,13 @@ def run_module() -> None:
     changed = False
     result_network = existing
     desired_payload = _build_desired_payload(module.params)
+    if (
+        existing
+        and "vlan" in desired_payload
+        and isinstance(existing.get("vlan"), int)
+        and not isinstance(existing.get("vlan"), bool)
+    ):
+        desired_payload["vlan"] = int(desired_payload["vlan"])
 
     if state == "present":
         if not existing:

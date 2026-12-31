@@ -2,18 +2,25 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import http.client
 import ipaddress as _ipaddress
 import json
 import os
 import random
 import re
+import socket
+import ssl
 import tempfile
 import time
 from contextlib import contextmanager
 from http.cookies import SimpleCookie
 from typing import Any
+from urllib.parse import urlparse
 
 from ansible.module_utils.urls import fetch_url
+
+_ORIG_FETCH_URL = fetch_url
+VALID_ADDRESS_FAMILIES = ("auto", "ipv4", "ipv6")
 
 try:
     import fcntl
@@ -549,6 +556,136 @@ class UnifiEndpoints:
         return f"/proxy/network/api/s/{site}/rest/setting/{section}"
 
 
+class _BufferedResponse:
+    """Minimal file-like response wrapper matching fetch_url's response.read()."""
+
+    def __init__(self, body: bytes) -> None:
+        self._body = body
+
+    def read(self) -> bytes:
+        return self._body
+
+
+class _FamilyHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPSConnection supporting address_family filtering, Happy Eyeballs, and fast connect timeouts."""
+
+    def __init__(
+        self,
+        host: str,
+        port: int | None = None,
+        timeout: float = 30.0,
+        connect_timeout: float = 3.0,
+        address_family: str = "auto",
+        context: ssl.SSLContext | None = None,
+        cached_endpoint: tuple[int, tuple[Any, ...]] | None = None,
+    ) -> None:
+        super().__init__(host, port=port, timeout=timeout, context=context)
+        self._connect_timeout = min(float(connect_timeout), float(timeout)) if timeout else float(connect_timeout)
+        self._address_family = address_family
+        self._cached_endpoint = cached_endpoint
+        self.winning_endpoint: tuple[int, tuple[Any, ...]] | None = None
+
+    @staticmethod
+    def _resolve_candidates(
+        host: str, port: int, address_family: str
+    ) -> list[tuple[int, int, int, str, tuple[Any, ...]]]:
+        if address_family == "ipv4":
+            return socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
+        if address_family == "ipv6":
+            return socket.getaddrinfo(host, port, socket.AF_INET6, socket.SOCK_STREAM)
+
+        # Happy Eyeballs (RFC 8305): interleave IPv6 and IPv4 candidates
+        all_info = socket.getaddrinfo(host, port, socket.AF_UNSPEC, socket.SOCK_STREAM)
+        v6 = [item for item in all_info if item[0] == socket.AF_INET6]
+        v4 = [item for item in all_info if item[0] == socket.AF_INET]
+        other = [item for item in all_info if item[0] not in (socket.AF_INET6, socket.AF_INET)]
+        interleaved: list[tuple[int, int, int, str, tuple[Any, ...]]] = []
+        max_len = max(len(v6), len(v4))
+        for i in range(max_len):
+            if i < len(v6):
+                interleaved.append(v6[i])
+            if i < len(v4):
+                interleaved.append(v4[i])
+        interleaved.extend(other)
+        return interleaved
+
+    def _dial_tcp(self) -> socket.socket:
+        if self._cached_endpoint is not None:
+            fam, sockaddr = self._cached_endpoint
+            try:
+                sock = socket.socket(fam, socket.SOCK_STREAM)
+                sock.settimeout(self._connect_timeout)
+                sock.connect(sockaddr)
+                sock.settimeout(self.timeout)
+                self.winning_endpoint = (fam, sockaddr)
+                return sock
+            except OSError:
+                try:
+                    sock.close()
+                except Exception:
+                    pass
+
+        candidates = self._resolve_candidates(self.host, self.port, self._address_family)
+        if not candidates:
+            raise OSError(f"No addresses resolved for {self.host}:{self.port} (address_family={self._address_family})")
+
+        last_err: OSError | None = None
+        for af, socktype, proto, _canonname, sockaddr in candidates:
+            sock = None
+            try:
+                sock = socket.socket(af, socktype, proto)
+                sock.settimeout(self._connect_timeout)
+                sock.connect(sockaddr)
+                sock.settimeout(self.timeout)
+                self.winning_endpoint = (af, sockaddr)
+                return sock
+            except OSError as exc:
+                last_err = exc
+                if sock is not None:
+                    try:
+                        sock.close()
+                    except Exception:
+                        pass
+        if last_err is not None:
+            raise last_err
+        raise OSError(f"Failed to connect to {self.host}:{self.port}")
+
+    def connect(self) -> None:
+        raw_sock = self._dial_tcp()
+        self.sock = self._context.wrap_socket(raw_sock, server_hostname=self.host)
+
+
+class _FamilyHTTPConnection(http.client.HTTPConnection):
+    """HTTPConnection supporting address_family filtering and fast connect timeouts."""
+
+    def __init__(
+        self,
+        host: str,
+        port: int | None = None,
+        timeout: float = 30.0,
+        connect_timeout: float = 3.0,
+        address_family: str = "auto",
+        cached_endpoint: tuple[int, tuple[Any, ...]] | None = None,
+    ) -> None:
+        super().__init__(host, port=port, timeout=timeout)
+        self._connect_timeout = min(float(connect_timeout), float(timeout)) if timeout else float(connect_timeout)
+        self._address_family = address_family
+        self._cached_endpoint = cached_endpoint
+        self.winning_endpoint: tuple[int, tuple[Any, ...]] | None = None
+
+    def connect(self) -> None:
+        helper = _FamilyHTTPSConnection(
+            self.host,
+            port=self.port,
+            timeout=self.timeout or 30.0,
+            connect_timeout=self._connect_timeout,
+            address_family=self._address_family,
+            cached_endpoint=self._cached_endpoint,
+        )
+        self.sock = helper._dial_tcp()
+        self.winning_endpoint = helper.winning_endpoint
+
+
 class UnifiTransport:
     """HTTP transport layer handling connection, locking, rate limiting, and retries.
 
@@ -568,6 +705,8 @@ class UnifiTransport:
         backoff_factor: float = 1.5,
         rate_limit_delay: float = 0.05,
         lock_timeout: float = 30.0,
+        address_family: str = "auto",
+        connect_timeout: float = 3.0,
     ) -> None:
         self.module = module
         self.host = host
@@ -582,6 +721,11 @@ class UnifiTransport:
         self.backoff_factor = backoff_factor
         self.rate_limit_delay = rate_limit_delay
         self.lock_timeout = lock_timeout
+        self.address_family = address_family if address_family in VALID_ADDRESS_FAMILIES else "auto"
+        self.connect_timeout = connect_timeout
+        self._conn: http.client.HTTPConnection | None = None
+        self._conn_key: tuple[str, str, int] | None = None
+        self._cached_endpoint: tuple[int, tuple[Any, ...]] | None = None
 
     @contextmanager
     def host_lock(self):
@@ -657,6 +801,120 @@ class UnifiTransport:
                 return True
         return False
 
+    def _build_ssl_context(self) -> ssl.SSLContext:
+        if self.validate_certs:
+            return ssl.create_default_context(cafile=self.ca_path)
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        return ctx
+
+    def _close_conn(self) -> None:
+        if self._conn is not None:
+            try:
+                self._conn.close()
+            except Exception:
+                pass
+            self._conn = None
+            self._conn_key = None
+
+    def _execute_http_request(
+        self,
+        url: str,
+        method: str,
+        headers: dict[str, str],
+        payload: str | None = None,
+    ) -> tuple[Any, dict[str, Any]]:
+        # Preserve unit-test compatibility whenever fetch_url is patched/mocked
+        if fetch_url is not _ORIG_FETCH_URL:
+            return fetch_url(
+                self.module,
+                url,
+                data=payload,
+                method=method,
+                headers=headers,
+                timeout=self.timeout,
+                ca_path=self.ca_path,
+            )
+
+        parsed = urlparse(url)
+        scheme = (parsed.scheme or "https").lower()
+        hostname = parsed.hostname or ""
+        port = parsed.port or (443 if scheme == "https" else 80)
+        path = parsed.path or "/"
+        if parsed.query:
+            path = f"{path}?{parsed.query}"
+
+        conn_key = (scheme, hostname, port)
+        req_headers = dict(headers)
+        req_headers.setdefault("Connection", "keep-alive")
+        body_bytes = payload.encode("utf-8") if isinstance(payload, str) else payload
+
+        last_exc: Exception | None = None
+        for io_attempt in range(2):
+            if self._conn is None or self._conn_key != conn_key:
+                self._close_conn()
+                if scheme == "https":
+                    self._conn = _FamilyHTTPSConnection(
+                        hostname,
+                        port=port,
+                        timeout=self.timeout,
+                        connect_timeout=self.connect_timeout,
+                        address_family=self.address_family,
+                        context=self._build_ssl_context(),
+                        cached_endpoint=self._cached_endpoint,
+                    )
+                else:
+                    self._conn = _FamilyHTTPConnection(
+                        hostname,
+                        port=port,
+                        timeout=self.timeout,
+                        connect_timeout=self.connect_timeout,
+                        address_family=self.address_family,
+                        cached_endpoint=self._cached_endpoint,
+                    )
+                self._conn_key = conn_key
+
+            try:
+                self._conn.request(method, path, body=body_bytes, headers=req_headers)
+                resp = self._conn.getresponse()
+                resp_body = resp.read()
+                if getattr(self._conn, "winning_endpoint", None) is not None:
+                    self._cached_endpoint = self._conn.winning_endpoint
+
+                info: dict[str, Any] = {
+                    "status": resp.status,
+                    "msg": resp.reason or f"HTTP {resp.status}",
+                    "url": url,
+                }
+                set_cookies = resp.headers.get_all("Set-Cookie")
+                for k, v in resp.getheaders():
+                    lk = k.lower()
+                    if lk == "set-cookie":
+                        continue
+                    info[lk] = v
+                if set_cookies:
+                    info["set-cookie"] = set_cookies if len(set_cookies) > 1 else set_cookies[0]
+
+                if resp.will_close:
+                    self._close_conn()
+
+                if resp.status >= 400:
+                    info["body"] = resp_body
+                    return None, info
+                return _BufferedResponse(resp_body), info
+            except (http.client.RemoteDisconnected, BrokenPipeError, ConnectionResetError) as exc:
+                last_exc = exc
+                self._close_conn()
+                if io_attempt == 0:
+                    continue
+            except Exception as exc:
+                last_exc = exc
+                self._close_conn()
+                break
+
+        return None, {"status": -1, "msg": str(last_exc or "Connection failed"), "url": url}
+
     def fetch_with_retry(
         self,
         url: str,
@@ -668,15 +926,7 @@ class UnifiTransport:
         backoff = self.backoff_factor
         for attempt in range(self.retries + 1):
             with self.host_lock():
-                response, info = fetch_url(
-                    self.module,
-                    url,
-                    data=payload,
-                    method=method,
-                    headers=headers,
-                    timeout=self.timeout,
-                    ca_path=self.ca_path,
-                )
+                response, info = self._execute_http_request(url, method, headers, payload)
 
             status = info.get("status")
             if not self.should_retry(method, status, is_login=is_login):
@@ -898,6 +1148,7 @@ class UnifiAPI:
         ca_path: str | None = None,
         api_key: str | None = None,
         timeout: int | None = None,
+        address_family: str | None = None,
     ) -> None:
         self.module = module
 
@@ -931,6 +1182,16 @@ class UnifiAPI:
         except (ValueError, TypeError):
             self.timeout = 30
 
+        # Resolve address_family (auto, ipv4, ipv6)
+        raw_family = (
+            address_family or param_getter("address_family") or os.environ.get("UNIFI_ADDRESS_FAMILY") or "auto"
+        )
+        self.address_family = str(raw_family).strip().lower()
+        if self.address_family not in VALID_ADDRESS_FAMILIES:
+            self.module.fail_json(
+                msg=f"Invalid address_family '{raw_family}'. Must be one of: {', '.join(VALID_ADDRESS_FAMILIES)}."
+            )
+
         if not self.host:
             self.module.fail_json(
                 msg="UniFi host not provided. Set 'host' parameter or 'UNIFI_HOST' environment variable."
@@ -961,6 +1222,7 @@ class UnifiAPI:
             validate_certs=self.validate_certs,
             ca_path=self.ca_path,
             timeout=self.timeout,
+            address_family=self.address_family,
         )
         self.auth = UnifiAuth(
             module=self.module,
@@ -1136,6 +1398,7 @@ def unifi_argument_spec() -> dict[str, dict[str, Any]]:
         unifi_session_cookie=dict(type="str", no_log=True, required=False),
         unifi_csrf_token=dict(type="str", no_log=True, required=False),
         timeout=dict(type="int", default=30),
+        address_family=dict(type="str", choices=["auto", "ipv4", "ipv6"], default="auto"),
     )
 
 

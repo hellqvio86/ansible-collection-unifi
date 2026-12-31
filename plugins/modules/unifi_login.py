@@ -15,6 +15,8 @@ description:
       tasks or playbooks via C(module_defaults) using C(unifi_session_cookie) and C(unifi_csrf_token).
     - Prevents repeating login authentication handshakes across multiple module invocations.
     - Also discovers and returns available sites on the controller.
+extends_documentation_fragment:
+    - hellqvio86.unifi.unifi_transport
 options:
     host:
         description: The host or IP address of the UniFi controller.
@@ -110,6 +112,7 @@ def run_module() -> None:
         site=dict(type="str", default="default"),
         validate_certs=dict(type="bool", default=True),
         ca_path=dict(type="path", required=False),
+        address_family=dict(type="str", choices=["auto", "ipv4", "ipv6"], default="auto"),
     )
 
     module = AnsibleModule(argument_spec=module_args, supports_check_mode=True)

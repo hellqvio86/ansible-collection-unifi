@@ -963,3 +963,66 @@ def test_unifi_api_validate_feature_support():
     with patch.object(api, "get_network_version", return_value="8.1.113"):
         api.validate_feature_support("policy_engine")
         module.fail_json.assert_not_called()
+
+
+def test_unifi_api_address_family_and_resolution(monkeypatch):
+    import socket
+
+    import pytest
+
+    from ansible_collections.hellqvio86.unifi.plugins.module_utils.unifi_api import (
+        UnifiAPI,
+        _FamilyHTTPSConnection,
+    )
+
+    # 1. Default auto
+    m1 = MagicMock()
+    m1.params = {}
+    api1 = UnifiAPI(m1, host="dipsy.hellqvio.se", api_key="key")
+    assert api1.address_family == "auto"
+    assert api1.transport.address_family == "auto"
+
+    # 2. Module parameter ipv4 / ipv6
+    m2 = MagicMock()
+    m2.params = {"address_family": "ipv4"}
+    api2 = UnifiAPI(m2, host="dipsy.hellqvio.se", api_key="key")
+    assert api2.address_family == "ipv4"
+
+    # 3. Env var UNIFI_ADDRESS_FAMILY=ipv6
+    monkeypatch.setenv("UNIFI_ADDRESS_FAMILY", "ipv6")
+    m3 = MagicMock()
+    m3.params = {}
+    api3 = UnifiAPI(m3, host="dipsy.hellqvio.se", api_key="key")
+    assert api3.address_family == "ipv6"
+
+    # 4. Invalid address_family fails cleanly
+    m4 = MagicMock()
+    m4.params = {"address_family": "ipx"}
+    m4.fail_json.side_effect = Exception("fail_json called")
+    with pytest.raises(Exception, match="fail_json called"):
+        UnifiAPI(m4, host="dipsy.hellqvio.se", api_key="key")
+    assert "Invalid address_family" in m4.fail_json.call_args[1]["msg"]
+
+    # 5. Happy Eyeballs interleaving in auto mode
+    fake_v6 = [
+        (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2001:db8::1", 443, 0, 0)),
+        (socket.AF_INET6, socket.SOCK_STREAM, 6, "", ("2001:db8::2", 443, 0, 0)),
+    ]
+    fake_v4 = [
+        (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("192.0.2.1", 443)),
+    ]
+    with patch("socket.getaddrinfo", return_value=fake_v6 + fake_v4) as mock_gai:
+        cands = _FamilyHTTPSConnection._resolve_candidates("dipsy.hellqvio.se", 443, "auto")
+        mock_gai.assert_called_once_with("dipsy.hellqvio.se", 443, socket.AF_UNSPEC, socket.SOCK_STREAM)
+        assert [c[4][0] for c in cands] == ["2001:db8::1", "192.0.2.1", "2001:db8::2"]
+
+    with patch("socket.getaddrinfo", return_value=fake_v4) as mock_gai:
+        cands_v4 = _FamilyHTTPSConnection._resolve_candidates("dipsy.hellqvio.se", 443, "ipv4")
+        mock_gai.assert_called_once_with("dipsy.hellqvio.se", 443, socket.AF_INET, socket.SOCK_STREAM)
+        assert len(cands_v4) == 1
+
+    with patch("socket.getaddrinfo", return_value=fake_v6) as mock_gai:
+        cands_v6 = _FamilyHTTPSConnection._resolve_candidates("dipsy.hellqvio.se", 443, "ipv6")
+        mock_gai.assert_called_once_with("dipsy.hellqvio.se", 443, socket.AF_INET6, socket.SOCK_STREAM)
+        assert len(cands_v6) == 2
+

@@ -10,6 +10,8 @@ version_added: "0.0.1"
 description:
     - Create, update, or delete firewall zones in a UniFi controller using the modern Policy Engine.
     - This module targets the v2 API introduced in UniFi Network 8.x.
+extends_documentation_fragment:
+    - hellqvio86.unifi.unifi_transport
 options:
     host:
         description: The host of the UniFi controller.
@@ -126,6 +128,7 @@ def run_module():
         site=dict(type="str", default="default"),
         validate_certs=dict(type="bool", default=True),
         ca_path=dict(type="path", required=False),
+        address_family=dict(type="str", choices=["auto", "ipv4", "ipv6"], default="auto"),
         api_key=dict(type="str", no_log=True, required=False),
         unifi_session_cookie=dict(type="str", no_log=True, required=False),
         unifi_csrf_token=dict(type="str", no_log=True, required=False),

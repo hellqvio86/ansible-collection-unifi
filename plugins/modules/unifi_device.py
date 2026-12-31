@@ -15,6 +15,8 @@ description:
       outdoor mode, notes, and disabling devices.
     - Can trigger device adoption for pending devices and toggle locate LED flashing.
     - Uses the UniFi controller device endpoints C(/proxy/network/api/s/{site}/stat/device) and C(/rest/device).
+extends_documentation_fragment:
+    - hellqvio86.unifi.unifi_transport
 options:
     host:
         description: The host or IP address of the UniFi controller.
@@ -265,6 +267,7 @@ def run_module() -> None:
         site=dict(type="str", default="default"),
         validate_certs=dict(type="bool", default=True),
         ca_path=dict(type="path", required=False),
+        address_family=dict(type="str", choices=["auto", "ipv4", "ipv6"], default="auto"),
         api_key=dict(type="str", no_log=True, required=False),
         unifi_session_cookie=dict(type="str", no_log=True, required=False),
         unifi_csrf_token=dict(type="str", no_log=True, required=False),

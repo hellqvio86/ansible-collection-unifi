@@ -14,6 +14,8 @@ description:
     - Supports corporate routed networks, isolated guest networks, and pure Layer-2 VLAN-only networks.
     - Configures IP subnets, VLAN IDs, DHCP server settings, DNS overrides, and network features.
     - Uses the official UniFi REST endpoint C(/proxy/network/api/s/{site}/rest/networkconf).
+extends_documentation_fragment:
+    - hellqvio86.unifi.unifi_transport
 options:
     host:
         description: The host or IP address of the UniFi controller.
@@ -459,6 +461,7 @@ def run_module() -> None:
         site=dict(type="str", default="default"),
         validate_certs=dict(type="bool", default=True),
         ca_path=dict(type="path", required=False),
+        address_family=dict(type="str", choices=["auto", "ipv4", "ipv6"], default="auto"),
         api_key=dict(type="str", no_log=True, required=False),
         unifi_session_cookie=dict(type="str", no_log=True, required=False),
         unifi_csrf_token=dict(type="str", no_log=True, required=False),

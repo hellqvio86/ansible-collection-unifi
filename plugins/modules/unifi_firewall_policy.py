@@ -11,6 +11,8 @@ description:
     - Create, update, or delete firewall policies in a UniFi controller using the modern Policy Engine
       (Zone-Based Firewall).
     - This module targets the v2 API introduced in UniFi Network 8.x.
+extends_documentation_fragment:
+    - hellqvio86.unifi.unifi_transport
 options:
     host:
         description: The host of the UniFi controller (e.g., 192.0.2.1).
@@ -279,6 +281,7 @@ def run_module():
         site=dict(type="str", default="default"),
         validate_certs=dict(type="bool", default=True),
         ca_path=dict(type="path", required=False),
+        address_family=dict(type="str", choices=["auto", "ipv4", "ipv6"], default="auto"),
         api_key=dict(type="str", no_log=True, required=False),
         unifi_session_cookie=dict(type="str", no_log=True, required=False),
         unifi_csrf_token=dict(type="str", no_log=True, required=False),
@@ -388,7 +391,7 @@ def run_module():
         elif desired.get("state") == "absent" and desired.get("name"):
             policies = [p for p in policies if isinstance(p, dict) and p.get("name") != desired.get("name")]
 
-        if getattr(module, "_diff", False) is True:
+        if policy_changed and getattr(module, "_diff", False) is True:
             before = next((p for p in policies if isinstance(p, dict) and p.get("name") == desired.get("name")), {})
             diffs.append(make_diff(before, result_policy or {}))
 
@@ -397,7 +400,7 @@ def run_module():
         "policies": results,
         "policy": results[0] if len(results) == 1 else None,
     }
-    if getattr(module, "_diff", False) is True:
+    if diffs and getattr(module, "_diff", False) is True:
         exit_kwargs["diff"] = diffs[0] if len(diffs) == 1 else diffs
 
     module.exit_json(**exit_kwargs)

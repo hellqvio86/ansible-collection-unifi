@@ -12,6 +12,8 @@ description:
   - Rules are matched by name for idempotency; an existing rule with the same name
     is updated in-place rather than duplicated.
   - This module never uses SSH or direct iptables; all changes go through the HTTP API.
+extends_documentation_fragment:
+    - hellqvio86.unifi.unifi_transport
 options:
   host:
     description: Hostname or IP address of the UniFi controller.
@@ -257,6 +259,7 @@ def run_module():
         site=dict(type="str", default="default"),
         validate_certs=dict(type="bool", default=True),
         ca_path=dict(type="path", required=False),
+        address_family=dict(type="str", choices=["auto", "ipv4", "ipv6"], default="auto"),
         api_key=dict(type="str", no_log=True, required=False),
         unifi_session_cookie=dict(type="str", no_log=True, required=False),
         unifi_csrf_token=dict(type="str", no_log=True, required=False),

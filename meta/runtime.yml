@@ -14,6 +14,7 @@ action_groups:
     - unifi_rsyslog
     - unifi_ssh_key
     - unifi_ssl_config
+    - unifi_switch_ports
     - unifi_switch_profile
     - unifi_switch_profile_assignment
     - unifi_system_settings

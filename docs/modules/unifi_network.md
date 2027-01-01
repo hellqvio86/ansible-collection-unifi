@@ -49,7 +49,7 @@ Uses the official UniFi REST endpoint `/proxy/network/api/s/{site}/rest/networkc
 | `dhcp_guarding_servers` | list | No |  | List of trusted DHCP server IP addresses when DHCP guarding is enabled. |
 | `igmp_snooping` | bool | No |  | Enable IGMP snooping on switches for this network. |
 | `multicast_dns` | bool | No |  | Enable Multicast DNS (mDNS) reflector for this network. |
-| `networkgroup` | str | No | `LAN` | Network group assignment. Choices: `LAN`, `WAN`. |
+| `networkgroup` | str | No |  | Network group assignment. Defaults to `LAN` for non-`vlan-only` networks. Omitted by default when `purpose=vlan-only` because UniFi controllers do not store `networkgroup` on VLAN-only networks. Choices: `LAN`, `WAN`. |
 | `ipv6_interface_type` | str | No |  | IPv6 interface configuration mode for LAN networks. Choices: `none`, `pd`, `static`. |
 | `ipv6_setting_preference` | str | No |  | IPv6 setting preference mode. Choices: `auto`, `manual`. |
 | `ipv6_pd_interface` | str | No |  | WAN interface used for IPv6 Prefix Delegation (e.g., `wan`). |

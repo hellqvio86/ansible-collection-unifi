@@ -73,19 +73,35 @@ def test_build_desired_payload_vlan_only() -> None:
     payload = _build_desired_payload(params)
     assert payload["name"] == "CCTV VLAN"
     assert payload["purpose"] == "vlan-only"
-    assert payload["vlan"] == "50"
+    assert payload["vlan"] == 50
+    assert isinstance(payload["vlan"], int)
     assert payload["vlan_enabled"] is True
+    assert "networkgroup" not in payload
     assert "ip_subnet" not in payload
 
 
-def _run_mock_module(params: dict[str, Any], api_mock: MagicMock, check_mode: bool = False) -> dict[str, Any]:
+def test_build_desired_payload_vlan_only_explicit_networkgroup() -> None:
+    params = {
+        "name": "CCTV VLAN",
+        "purpose": "vlan-only",
+        "vlan": 50,
+        "networkgroup": "LAN",
+    }
+    payload = _build_desired_payload(params)
+    assert payload["networkgroup"] == "LAN"
+    assert payload["vlan"] == 50
+
+
+def _run_mock_module(
+    params: dict[str, Any], api_mock: MagicMock, check_mode: bool = False, diff: bool = False
+) -> dict[str, Any]:
     with (
         patch("ansible_collections.hellqvio86.unifi.plugins.modules.unifi_network.AnsibleModule") as mock_mod_cls,
         patch("ansible_collections.hellqvio86.unifi.plugins.modules.unifi_network.UnifiAPI") as mock_api_cls,
     ):
         mock_module = MagicMock()
         mock_module.check_mode = check_mode
-        mock_module._diff = False
+        mock_module._diff = diff
 
         result: dict[str, Any] = {}
 
@@ -553,3 +569,97 @@ def test_wan_ipv6_pd_update() -> None:
     put_call = api_mock.request.call_args_list[1]
     assert put_call[1]["method"] == "PUT"
     assert put_call[1]["data"]["wan_dhcpv6_pd_size"] == 56
+
+
+def test_vlan_only_idempotency_unifi_11() -> None:
+    """UniFi Network 11 omits networkgroup and stores vlan as int on vlan-only networks."""
+    existing_item = {
+        "_id": "net_vlan_42",
+        "name": "VLAN42",
+        "purpose": "vlan-only",
+        "vlan": 42,
+        "vlan_enabled": True,
+        "enabled": True,
+    }
+    params = {
+        "name": "VLAN42",
+        "purpose": "vlan-only",
+        "vlan": 42,
+        "state": "present",
+    }
+    api_mock = MagicMock()
+    api_mock.as_list.side_effect = lambda x: (
+        x if isinstance(x, list) else (x.get("data", []) if isinstance(x, dict) else [])
+    )
+    api_mock.request.return_value = ([existing_item], {"status": 200})
+
+    res = _run_mock_module(params, api_mock, check_mode=True, diff=True)
+    assert res.get("changed") is False
+    assert api_mock.request.call_count == 1
+    assert res["diff"]["before"] == res["diff"]["after"]
+
+
+def test_vlan_only_update_diff_preserves_int_vlan_and_omits_networkgroup() -> None:
+    existing_item = {
+        "_id": "net_vlan_42",
+        "name": "VLAN42",
+        "purpose": "vlan-only",
+        "vlan": 42,
+        "vlan_enabled": True,
+        "enabled": True,
+        "igmp_snooping": False,
+    }
+    params = {
+        "name": "VLAN42",
+        "purpose": "vlan-only",
+        "vlan": 42,
+        "igmp_snooping": True,
+        "state": "present",
+    }
+    api_mock = MagicMock()
+    api_mock.as_list.side_effect = lambda x: (
+        x if isinstance(x, list) else (x.get("data", []) if isinstance(x, dict) else [])
+    )
+    api_mock.request.return_value = ([existing_item], {"status": 200})
+
+    res = _run_mock_module(params, api_mock, check_mode=True, diff=True)
+    assert res.get("changed") is True
+    assert "networkgroup" not in res["diff"]["after"]
+    assert res["diff"]["before"]["vlan"] == 42
+    assert res["diff"]["after"]["vlan"] == 42
+    assert isinstance(res["diff"]["after"]["vlan"], int)
+    assert res["diff"]["before"]["igmp_snooping"] is False
+    assert res["diff"]["after"]["igmp_snooping"] is True
+
+
+def test_corporate_update_preserves_int_vlan_in_diff() -> None:
+    existing_item = {
+        "_id": "net_corp_20",
+        "name": "Corp-20",
+        "purpose": "corporate",
+        "vlan": 20,
+        "vlan_enabled": True,
+        "ip_subnet": "192.168.20.1/24",
+        "enabled": True,
+        "networkgroup": "LAN",
+        "igmp_snooping": False,
+    }
+    params = {
+        "name": "Corp-20",
+        "purpose": "corporate",
+        "vlan": 20,
+        "ip_subnet": "192.168.20.1/24",
+        "igmp_snooping": True,
+        "state": "present",
+    }
+    api_mock = MagicMock()
+    api_mock.as_list.side_effect = lambda x: (
+        x if isinstance(x, list) else (x.get("data", []) if isinstance(x, dict) else [])
+    )
+    api_mock.request.return_value = ([existing_item], {"status": 200})
+
+    res = _run_mock_module(params, api_mock, check_mode=True, diff=True)
+    assert res.get("changed") is True
+    assert res["diff"]["before"]["vlan"] == 20
+    assert res["diff"]["after"]["vlan"] == 20
+    assert isinstance(res["diff"]["after"]["vlan"], int)

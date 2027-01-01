@@ -1025,4 +1025,3 @@ def test_unifi_api_address_family_and_resolution(monkeypatch):
         cands_v6 = _FamilyHTTPSConnection._resolve_candidates("dipsy.hellqvio.se", 443, "ipv6")
         mock_gai.assert_called_once_with("dipsy.hellqvio.se", 443, socket.AF_INET6, socket.SOCK_STREAM)
         assert len(cands_v6) == 2
-

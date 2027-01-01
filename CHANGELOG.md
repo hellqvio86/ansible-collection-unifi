@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.41
+
+### Features
+- **Transport**: Add `address_family` (`auto`/`ipv4`/`ipv6`), Happy Eyeballs (RFC 8305) dual-stack connection racing, and HTTP Keep-Alive session pooling.
+
 ## 0.0.40
 
 ### Features

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.0.42
+
+### Features
+- **`unifi_switch_ports`**: Add new module to manage direct inline `port_overrides` on UniFi switches without `portconf` profiles, supporting merge and `purge` modes, check mode, and per-port `--diff` (contributed by `@rhass` in #59).
+- **`unifi_wlan`**: Add UniFi Network 9/10/11 Wi-Fi 7 (`6g` / `wlan_bands`), `mlo_enabled`, `wpa_mode`, WPA3/PMF, DTIM, roaming, and `mcastenhance_enabled` options, make `passphrase` optional on update, send full merged object on `PUT`, and mask sensitive fields in output/diff (contributed by `@rhass` in #58).
+
+### Bug Fixes
+- **`unifi_network`**: Preserve `vlan-only` idempotency by omitting `networkgroup` default for `purpose=vlan-only` and preserving integer `vlan` comparisons (contributed by `@rhass` in #60).
+
 ## 0.0.41
 
 ### Features

@@ -8,7 +8,7 @@ DOCUMENTATION = r"""
 ---
 module: unifi_switch_ports
 short_description: Manage direct inline switch port overrides on UniFi switches
-version_added: "0.0.41"
+version_added: "0.0.42"
 description:
     - Configure direct inline C(port_overrides) on UniFi switches without relying on C(portconf) port profiles.
     - Resolves network names to controller C(networkconf) IDs for native VLAN,
@@ -16,6 +16,8 @@ description:
     - In default merge mode (C(purge=false)), preserves unmanaged ports and preserves undeclared keys on managed ports.
     - Supports check mode and per-port diff output.
     - Updates the target switch via C(PUT /proxy/network/api/s/{site}/rest/device/{_id}).
+extends_documentation_fragment:
+    - hellqvio86.unifi.unifi_transport
 options:
     host:
         description: The host or IP address of the UniFi controller.
@@ -556,6 +558,7 @@ def run_module() -> None:
         site=dict(type="str", default="default"),
         validate_certs=dict(type="bool", default=True),
         ca_path=dict(type="path", required=False),
+        address_family=dict(type="str", choices=["auto", "ipv4", "ipv6"], default="auto"),
         api_key=dict(type="str", no_log=True, required=False),
         unifi_session_cookie=dict(type="str", no_log=True, required=False),
         unifi_csrf_token=dict(type="str", no_log=True, required=False),
